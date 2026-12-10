@@ -87,6 +87,9 @@ window.__ModuleLoader__.load({
     const EYE_KEY = 'fairy.zzz.eye-hidden'
     const BOOT_ENABLED_KEY = 'fairy.zzz.boot-enabled'
     const BOOT_DATE_KEY = 'fairy.zzz.boot-date'
+const V2_THEME_ENABLED_KEY = 'fairy.zzz.v2theme.enabled'
+const V2_THEME_PRESET_KEY = 'fairy.zzz.v2theme.preset'
+const V2_THEME_URL = '/fairy-zzz/assets/v2-theme.css'
     /* 欢迎页 hero 的标题与徽章没有插槽，只能改写 DOM 文本：按界面语言换成 H.D.D 字样 */
     const HERO_COPY = {
       zh: { headline: '空洞深潜系统', badge: 'H.D.D Ⅲ' },
@@ -1335,6 +1338,12 @@ window.__ModuleLoader__.load({
   color-scheme:dark;
 }
 html,body{background:#080a12!important;color-scheme:dark!important;}
+/* v2 主题层自带画布色（深色 #0b0b0e / archive 浅色 #f3f5f9），内置皮肤的固定深底
+   和钉死的 color-scheme:dark 必须让位，否则 archive 预设的浅色滚不动、输入框仍是深色控件。 */
+html[data-fz3-v2="1"],html[data-fz3-v2="1"] body{background:transparent!important}
+html[data-fz3-v2="1"]{color-scheme:inherit!important}
+html[data-fz3-v2="1"][data-cx-ext-hdd-fairy-theme-light]{color-scheme:light!important}
+html[data-fz3-v2="1"][data-cx-ext-hdd-fairy-theme-dark]{color-scheme:dark!important}
 body{font-family:var(--fz3-font)!important;}
 body::before{
   content:"";position:fixed;inset:-12%;z-index:-2;pointer-events:none;
@@ -1387,6 +1396,22 @@ button:not([disabled]):active{transform:translateY(1px)}
 body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
   background-image:linear-gradient(rgba(120,150,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(120,150,255,.05) 1px,transparent 1px);
   background-size:48px 48px,48px 48px;mask-image:radial-gradient(120% 120% at 50% 30%,#000 40%,transparent 100%)}
+/* v2 整机主题开着时（html[data-fz3-v2="1"]）内置皮肤的两层全屏画布必须整层让位：
+   body::before 是紫蓝径向光晕 + 斜纹，body::after 是 48px 蓝网格，都铺在 z-index -2 / 0，
+   会盖在 v2 的 #0b0b0e 画布和 archive 浅色画布之上，让三套预设全部发紫。
+   只关这两层和它们的浅色版，品牌、设置卡、dock 等插件自有组件继续可用。 */
+html[data-fz3-v2="1"] body::before,
+html[data-fz3-v2="1"] body::after{display:none!important;background:none!important}
+/* body 画布：内置皮肤在 body 上铺了 ZERO 字墙 + 网点 + 斜纹（见「A. 画布」段），
+   这一层和 html 底色都要让给 v2。用 theme-dark / theme-light 双写把特异性抬到
+   内置画布规则之上（内置那条也带属性，单靠 data-fz3-v2 会打平后按顺序输）。 */
+html[data-fz3-v2="1"][data-cx-ext-hdd-fairy-theme-dark] body,
+html[data-fz3-v2="1"][data-cx-ext-hdd-fairy-theme-light] body{
+  background-color:transparent!important;
+  background-image:none!important;
+}
+html[data-fz3-v2="1"][data-cx-ext-hdd-fairy-theme-dark],
+html[data-fz3-v2="1"][data-cx-ext-hdd-fairy-theme-light]{background-color:transparent!important}
 .fz3-layer{position:fixed;inset:0;z-index:9000;pointer-events:none;font-family:var(--fz3-font);color:var(--fz3-text);-webkit-font-smoothing:antialiased}
 .fz3-screen{position:absolute;inset:0;pointer-events:auto;transition:opacity 1.25s ease,filter 1.25s ease,visibility 0s linear;overflow:hidden;background:#02050d}
 /* 收进 dock 后整块舞台（hero 大图、BootStage 视频）必须彻底退出绘制：只写 opacity:0 时
@@ -3181,6 +3206,25 @@ html[data-fz3-theme="light"] [class*="_shortcut_"] [class*="_key"]{color:rgba(16
         writeStored(BOOT_ENABLED_KEY, next)
         if (next) { try { localStorage.removeItem(BOOT_DATE_KEY) } catch (e) {} }
       }
+      /* 整机主题（v2）：把上游 10 个纯 CSS 模块整层挂上来。
+         默认关闭 —— 与内置 Fairy 皮肤互斥，开着会用 v2 画布顶掉内置配色。 */
+      const [v2Theme, setV2Theme] = useState(() => readBool(V2_THEME_ENABLED_KEY, false))
+      const [v2Preset, setV2Preset] = useState(() => readStored(V2_THEME_PRESET_KEY, 'amber'))
+      const toggleV2Theme = () => {
+        const next = !v2Theme
+        setV2Theme(next)
+        writeStored(V2_THEME_ENABLED_KEY, next)
+        applyV2ThemeAttributes(next, v2Preset)
+        notifyV2Theme()
+      }
+      const pickV2Preset = (next) => {
+        setV2Preset(next)
+        writeStored(V2_THEME_PRESET_KEY, next)
+        if (v2Theme) {
+          applyV2ThemeAttributes(true, next)
+          notifyV2Theme()
+        }
+      }
       /* 试听问候：本时段 5 条随机语音里抽一条，把台词显示出来，方便确认新语音都在 */
       const [previewLine, setPreviewLine] = useState('')
       const [settingsTab, setSettingsTab] = useState('voice')
@@ -3558,6 +3602,61 @@ html[data-fz3-theme="light"] [class*="_shortcut_"] [class*="_key"]{color:rgba(16
                     },
                     '重播开场动画',
                   ),
+                ),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'fz3-set-card' },
+              h(
+                'div',
+                { className: 'fz3-set-card-head' },
+                h('div', { className: 'fz3-set-card-title' }, '整机主题 · v2'),
+              ),
+              h(
+                'div',
+                { className: 'fz3-set-pair' },
+                h(
+                  'div',
+                  { className: 'fz3-set-pane' },
+                  h(
+                    'div',
+                    { className: 'fz3-set-pane-head' },
+                    h('div', { className: 'fz3-set-label' }, '启用整机主题'),
+                    h('button', {
+                      type: 'button',
+                      className: 'fz3-set-switch',
+                      'data-on': v2Theme ? '1' : '0',
+                      'aria-pressed': v2Theme,
+                      onClick: toggleV2Theme,
+                    }),
+                  ),
+                  h('div', { className: 'fz3-set-desc' }, v2Theme ? '已启用：上游 10 个纯 CSS 模块整层接管配色，与内置皮肤互斥' : '关闭时不动任何节点属性，也不加载第二张样式表'),
+                ),
+                h(
+                  'div',
+                  { className: 'fz3-set-pane' },
+                  h(
+                    'div',
+                    { className: 'fz3-set-pane-head' },
+                    h('div', { className: 'fz3-set-label' }, '预设'),
+                  ),
+                  h(
+                    'div',
+                    { className: 'fz3-set-actions' },
+                    ...V2_THEME_PRESETS.map((name) => h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'fz3-set-btn' + (v2Preset === name ? '' : ' is-ghost'),
+                        'data-on': v2Preset === name ? '1' : '0',
+                        'aria-pressed': v2Preset === name,
+                        onClick: () => pickV2Preset(name),
+                      },
+                      name,
+                    )),
+                  ),
+                  h('div', { className: 'fz3-set-desc' }, 'amber 暖金 / street 街灯 / archive 档案蓝'),
                 ),
               ),
             ),
@@ -5243,6 +5342,177 @@ html[data-fz3-theme="light"] [class*="_shortcut_"] [class*="_key"]{color:rgba(16
     /* ------------------------------------------------------------------ *
      * 挂载
      * ------------------------------------------------------------------ */
+    /* v2 整机主题：门控属性只在这个开关打开时写进 <html>。
+       样式表以这些属性门控，属性不在时一条规则都不命中，所以默认关闭零副作用。 */
+    const V2_THEME_PRESETS = ['amber', 'street', 'archive']
+    const V2_THEME_PANELS = ['chat', 'composer', 'rightbar', 'settings', 'shell']
+    /* 开关变化后要跟着重算的东西（宿主 token 覆盖要不要让位给 v2）。
+       设置卡里的 toggle / pick 直接调 applyV2ThemeAttributes，只改属性不够，
+       内置 overrideTokens 写的 --dsw-* 还得同步撤下 / 挂回，所以留一个订阅表。 */
+    const V2_THEME_LISTENERS = new Set()
+    function notifyV2Theme() {
+      for (const fn of V2_THEME_LISTENERS) {
+        try {
+          fn()
+        } catch (err) {
+          try {
+            console.warn('[fairy-zzz] v2-theme 同步失败', err)
+          } catch {}
+        }
+      }
+    }
+    /* 上游 web/index.mjs 的 syncPanelMarks + syncThemeMarks 契约，逐条对齐：
+       - theme-dark / theme-light 互斥，resolvePresetThemeScheme 里 archive 走浅色；
+       - data-hf-juice="1" 是 juice 动效层的总闸（juice-css.mjs:5）；
+       - data-hf-chat-bubble 由 resolveChatBubbleStyle 决定，archive→classic（等于不写），
+         其余→tg-dark（chat-css.mjs:304 只认 tg-dark / tg-tinted）；
+       - data-cx-ext-hdd-fairy-hero 是 hero 背景层的门（style.css:969 起）。
+       另外写一个插件自己的 data-fz3-v2="1"：内置 Fairy 皮肤的全屏画布层
+       （body::before 光晕 / body::after 网格）会顶在 v2 配色之上，靠这个属性整层关掉。 */
+    function applyV2ThemeAttributes(enabled, preset) {
+      if (typeof document === 'undefined') return
+      const root = document.documentElement
+      const pick = V2_THEME_PRESETS.indexOf(preset) >= 0 ? preset : 'amber'
+      const set = (key, value) => {
+        if (root.getAttribute(key) !== value) root.setAttribute(key, value)
+      }
+      const drop = (key) => {
+        if (root.hasAttribute(key)) root.removeAttribute(key)
+      }
+      if (!enabled) {
+        drop('data-cx-ext-hdd-fairy-theme-dark')
+        drop('data-cx-ext-hdd-fairy-theme-light')
+        drop('data-cx-ext-hdd-fairy-preset')
+        drop('data-cx-ext-hdd-fairy-hero')
+        drop('data-hf-juice')
+        drop('data-hf-chat-bubble')
+        drop('data-fz3-v2')
+        for (const panel of V2_THEME_PANELS) {
+          drop('data-hf-panel-' + panel)
+          drop('data-hf-preset-' + panel)
+        }
+        return
+      }
+      if (pick === 'archive') {
+        set('data-cx-ext-hdd-fairy-theme-light', '')
+        drop('data-cx-ext-hdd-fairy-theme-dark')
+      } else {
+        set('data-cx-ext-hdd-fairy-theme-dark', '')
+        drop('data-cx-ext-hdd-fairy-theme-light')
+      }
+      set('data-cx-ext-hdd-fairy-preset', pick)
+      set('data-cx-ext-hdd-fairy-hero', '')
+      set('data-hf-juice', '1')
+      if (pick === 'archive') drop('data-hf-chat-bubble')
+      else set('data-hf-chat-bubble', 'tg-dark')
+      set('data-fz3-v2', '1')
+      for (const panel of V2_THEME_PANELS) {
+        set('data-hf-panel-' + panel, '1')
+        set('data-hf-preset-' + panel, pick)
+      }
+    }
+
+    /* ------------------------------------------------------------------ *
+     * v2 标记桥接层
+     * ------------------------------------------------------------------ */
+    /* 上游 v2-theme.css 用 252 个 data-* 属性定位 DOM，DSH 页面只自带 39 个 ——
+       纯 CSS 照搬只能命中 28.8% 的规则。这一层把「宿主确实有对应节点」的那批标记
+       按映射写到真实节点上；上游自有面板的标记（usage 面板 .hf-up-*、git chopsticks、
+       手机抽屉、远程节点面板）不写：那些 DOM 由上游 JS 注入，我们没有，写了也只是
+       给不存在的节点化妆。
+
+       映射只收录在 127.0.0.1:3150 实测存在、且作用域被宿主自带属性夹住的锚点：
+       - 侧栏整列 [class*="_sidebarCol"] / [data-slot="sidebar"]：shell-css 的基色、
+         字体、危险条纹、按钮方角全挂在 [data-cx-region="sidebar"] 上，实测只桥这一条
+         就能把整块侧栏皮肤拉起来；
+       - 会话头 header[class*="_header"]：header 区的配色/边框/按钮组；检查器面板
+         （[data-inspector-panel] 内的 header）不算，单独排除；
+       - 输入卡：uV2eYG_row 是底部工具栏行，uV2eYG_tools 是左侧工具组，
+         uV2eYG_trailing 是右侧发送组 —— 对应上游 data-composer-toolbar /
+         data-composer-tools / data-toolbar-fixed="start|end"。
+       每个选择器都带宿主自带属性（[data-composer-card]、header 标签名）做作用域，
+       不会误伤别处的同名类片段。 */
+    const V2_BRIDGE_RULES = [
+      { attr: 'data-cx-region', value: 'sidebar', selector: '[class*="_sidebarCol"], [data-slot="sidebar"]' },
+      {
+        attr: 'data-cx-region',
+        value: 'header',
+        selector: 'header[class*="_header"]',
+        skip: (el) => !!(el.closest && el.closest('[data-inspector-panel]')),
+      },
+      { attr: 'data-composer-toolbar', value: '', selector: '[data-composer-card] [class*="_row"]' },
+      { attr: 'data-composer-tools', value: '', selector: '[data-composer-card] [class*="_tools"]' },
+      { attr: 'data-toolbar-fixed', value: 'start', selector: '[data-composer-card] [class*="_tools"]' },
+      { attr: 'data-toolbar-fixed', value: 'end', selector: '[data-composer-card] [class*="_trailing"]' },
+    ]
+    /* 桥接状态：只在开关打开时挂 MutationObserver（React 重渲染会换掉节点），
+       关掉时把自己写过的属性整体摘掉。observer 只监听 childList/subtree ——
+       我们写属性不会触发它，不会自激；120ms 去抖扛住流式输出的高频变更。 */
+    const V2_BRIDGE = { observer: null, timer: 0, applied: new Set() }
+
+    function bridgeV2MarkersOnce() {
+      if (typeof document === 'undefined') return 0
+      let changed = 0
+      for (const rule of V2_BRIDGE_RULES) {
+        let list
+        try {
+          list = document.querySelectorAll(rule.selector)
+        } catch {
+          continue
+        }
+        for (const el of list) {
+          if (rule.skip && rule.skip(el)) continue
+          if (el.getAttribute(rule.attr) === rule.value) continue
+          el.setAttribute(rule.attr, rule.value)
+          V2_BRIDGE.applied.add(el)
+          changed++
+        }
+      }
+      return changed
+    }
+
+    function stopV2Bridge() {
+      if (V2_BRIDGE.observer) {
+        try { V2_BRIDGE.observer.disconnect() } catch {}
+        V2_BRIDGE.observer = null
+      }
+      if (V2_BRIDGE.timer) {
+        try { clearTimeout(V2_BRIDGE.timer) } catch {}
+        V2_BRIDGE.timer = 0
+      }
+      for (const el of V2_BRIDGE.applied) {
+        for (const rule of V2_BRIDGE_RULES) {
+          try { el.removeAttribute(rule.attr) } catch {}
+        }
+      }
+      V2_BRIDGE.applied.clear()
+    }
+
+    function startV2Bridge() {
+      if (typeof document === 'undefined' || !document.body) return
+      bridgeV2MarkersOnce()
+      if (V2_BRIDGE.observer) return
+      try {
+        V2_BRIDGE.observer = new MutationObserver(() => {
+          if (V2_BRIDGE.timer) return
+          V2_BRIDGE.timer = setTimeout(() => {
+            V2_BRIDGE.timer = 0
+            try { bridgeV2MarkersOnce() } catch {}
+          }, 120)
+        })
+        V2_BRIDGE.observer.observe(document.body, { childList: true, subtree: true })
+      } catch {}
+      /* 排查用：控制台敲 __fz3V2Bridge() 看桥了多少个节点、每条规则命中多少 */
+      try {
+        window.__fz3V2Bridge = () => V2_BRIDGE_RULES.map((rule) => ({
+          selector: rule.selector,
+          attr: rule.attr,
+          value: rule.value,
+          hits: document.querySelectorAll(rule.selector).length,
+        }))
+      } catch {}
+    }
+
     return {
       inject: ['slots', 'locale', 'theme', 'remote', 'remote.account', 'remote.pluginManager'],
       apply(ctx) {
@@ -5288,17 +5558,104 @@ html[data-fz3-theme="light"] [class*="_shortcut_"] [class*="_key"]{color:rgba(16
           }
         })
 
+        /* v2 整机主题层：与内置皮肤并列的第二张样式表，开关关着时只读记忆、不落盘任何东西。
+           开着才 fetch v2-theme.css 挂 <style>，并把门控属性写进 <html>。
+           设置卡里的开关是即时生效的（不重载页面），所以这里做成可反复调用的 sync：
+           挂 / 摘样式表、写 / 清门控属性都走同一条路径，并注册进 V2_THEME_LISTENERS。 */
+        guard('v2-theme', () => {
+          if (typeof document === 'undefined') return
+          const tagId = PKG + '/v2-theme.css'
+          let tag = null
+          let loading = false
+          const removeTag = () => {
+            if (!tag) return
+            try { tag.remove() } catch {}
+            tag = null
+          }
+          const sync = () => {
+            const enabled = readBool(V2_THEME_ENABLED_KEY, false)
+            const preset = readStored(V2_THEME_PRESET_KEY, 'amber')
+            applyV2ThemeAttributes(enabled, preset)
+            if (!enabled) {
+              stopV2Bridge()
+              removeTag()
+              return
+            }
+            startV2Bridge()
+            if (tag) return
+            const existing = document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']')
+            if (existing) {
+              tag = existing
+              return
+            }
+            tag = document.createElement('style')
+            tag.dataset.plugin = PKG
+            tag.dataset.pluginCss = tagId
+            document.head.appendChild(tag)
+            if (loading) return
+            loading = true
+            fetch(V2_THEME_URL, { cache: 'no-store' })
+              .then((res) => {
+                if (!res.ok) throw new Error('HTTP ' + res.status)
+                return res.text()
+              })
+              .then((css) => {
+                loading = false
+                if (!tag || !tag.isConnected) return
+                tag.textContent = css
+              })
+              .catch((err) => {
+                loading = false
+                removeTag()
+                try { console.warn('[fairy-zzz] v2-theme 样式表加载失败', err) } catch {}
+              })
+          }
+          sync()
+          V2_THEME_LISTENERS.add(sync)
+          if (ctx && typeof ctx.effect === 'function') {
+            ctx.effect(() => () => {
+              V2_THEME_LISTENERS.delete(sync)
+              stopV2Bridge()
+              removeTag()
+            })
+          }
+        })
+
         guard('tokens', () => {
           const theme = ctx.get && ctx.get('theme')
           if (!theme || typeof theme.overrideTokens !== 'function') return
-          const dispose = theme.overrideTokens(PKG, TOKENS)
-          /* 静态客户端插件不在宿主 dynamicCordisPackageRunner 的 guardedTheme 自动清理范围内：
-             宿主只对动态加载的包把 overrideTokens 的 disposer 挂到 ctx.effect。这里必须自己
-             登记释放，否则插件被禁用 / 热重载卸载后，--dsw-* token 会永久残留在 document.body
-             上（宿主按钮、开关、文件夹图标继续发青柠光）。 */
-          if (typeof dispose === 'function' && ctx && typeof ctx.effect === 'function') {
+          /* 内置皮肤的 TOKENS 是钉死的深色盘（light/dark 同值）。v2 主题层自带完整的
+             --dsw-* 覆写，两层同时挂会互相打架（v2 的 archive 浅色会被内置深色压掉），
+             所以 v2 开着时把内置覆盖整块撤下，关掉再挂回去。 */
+          let dispose = null
+          const sync = () => {
+            const v2On = readBool(V2_THEME_ENABLED_KEY, false)
+            if (v2On) {
+              if (typeof dispose === 'function') {
+                try { dispose() } catch {}
+                dispose = null
+              }
+              return
+            }
+            if (typeof dispose === 'function') return
+            const next = theme.overrideTokens(PKG, TOKENS)
+            dispose = typeof next === 'function' ? next : null
+            /* 静态客户端插件不在宿主 dynamicCordisPackageRunner 的 guardedTheme 自动清理范围内：
+               宿主只对动态加载的包把 overrideTokens 的 disposer 挂到 ctx.effect。这里必须自己
+               登记释放，否则插件被禁用 / 热重载卸载后，--dsw-* token 会永久残留在 document.body
+               上（宿主按钮、开关、文件夹图标继续发青柠光）。 */
+            if (dispose && ctx && typeof ctx.effect === 'function') {
+              const own = dispose
+              ctx.effect(() => () => {
+                try { own() } catch {}
+              })
+            }
+          }
+          sync()
+          V2_THEME_LISTENERS.add(sync)
+          if (ctx && typeof ctx.effect === 'function') {
             ctx.effect(() => () => {
-              try { dispose() } catch {}
+              V2_THEME_LISTENERS.delete(sync)
             })
           }
         })
