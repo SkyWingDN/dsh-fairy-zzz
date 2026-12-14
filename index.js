@@ -150,6 +150,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
 }
 
 const mimeOf = (file) => MIME[extname(file).toLowerCase()] ?? 'application/octet-stream'
