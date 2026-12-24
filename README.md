@@ -8,10 +8,10 @@
 
 [English](README.en.md) · [变更记录](docs/CHANGELOG.md) · [技术说明](docs/TECHNICAL.md) · [性能报告](docs/PERFORMANCE.md)
 
-![version](https://img.shields.io/badge/version-2.2.8-D8FA00?style=flat-square&labelColor=101110)
+![version](https://img.shields.io/badge/version-2.2.9-D8FA00?style=flat-square&labelColor=101110)
 [![npm](https://img.shields.io/npm/v/@sky_wing_dn%2Fdsh-fairy-zzz?style=flat-square&labelColor=101110&color=D8FA00)](https://www.npmjs.com/package/@sky_wing_dn/dsh-fairy-zzz)
-![license](https://img.shields.io/badge/license-MIT-101110?style=flat-square)
-![platform](https://img.shields.io/badge/DSH-Desktop%20%26%20Web-101110?style=flat-square)
+[![license](https://img.shields.io/badge/license-MITNC--1.0-red?style=flat-square&labelColor=101110)](https://github.com/SkyWingDN/dsh-fairy-zzz/blob/main/LICENSE)
+![platform](https://img.shields.io/badge/platform-Windows-101110?style=flat-square)
 ![deps](https://img.shields.io/badge/runtime%20deps-0-101110?style=flat-square)
 
 **安装（一行）**
@@ -110,7 +110,16 @@ v2.2.6 的两项社区改动来自 [@mengmengjiang1999](https://github.com/mengm
 
 ## 安装
 
-前置：DeepSeek Harness（桌面版或 `dsh web`）。插件只调用宿主提供的槽位与 webServer，不直接 `import @deepseek-ai/*`。
+### 适用系统（先看这里）
+
+| 系统 | 状态 | 说明 |
+| --- | --- | --- |
+| **Windows + DSH Desktop** | **适用；主要且已实测的平台** | 这是本项目唯一声明支持的桌面环境。v2.2.9 在 Windows 的 DSH Desktop 0.3.0-rc.5 上验证；一键安装脚本、开机动画、眼徽、电费坞与本地语音也都以 Windows 为目标。 |
+| **Linux / macOS（含 WSL）** | **不保证，仅理论可用；未实测** | 浏览器侧皮肤、问候与电费读数只用标准 Web 技术和 Node 内置模块，理论上可通过 `dsh web` 运行大部分界面；但没有真机验证，也没有跨平台安装脚本（`install-windows.ps1` 仅适用于 Windows）。**可选本地 GPT-SoVITS 朗读目前仅按 Windows 目录写死**（只找 `python\python.exe` / `py311\python.exe`），所以在 Linux / macOS 上朗读不可用，需自行改代码；预录问候仍可播放。 |
+
+> 一句话：**Windows 是适用系统；其它系统只是理论上能跑 Web 版，不在支持范围内。** 如果要在 Linux / macOS 上试用，建议只在独立的 `dsh web` profile 里测试，并自行承担兼容性风险。
+
+前置：DeepSeek Harness `0.3.0-rc.5`（本版 `engines.dsh` 为 `^0.3.0-rc.5`；更旧的 DSH 请继续用 v2.2.8）。插件只调用宿主提供的槽位与 webServer，不直接 `import @deepseek-ai/*`。
 
 ### 方式一：从 npm 装（推荐）
 
@@ -186,6 +195,8 @@ powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
   models/                # Fairy 的 .pth / .ckpt 与参考音频
   py311/                 # 可选：便携 Python
 ```
+
+> 目前内置的引擎管理只支持 Windows 目录布局：只在引擎目录里查找 `python\python.exe` 或 `py311\python.exe`。Linux / macOS 上这部分不可用（需自行改代码），皮肤、开机动画与预录问候不受影响。
 
 目录查找顺序（用户指定的永远优先）：
 
@@ -300,13 +311,22 @@ GitHub Release 附 `npm pack` 生成的 tarball；从 npm 装的用户下次打�
 | 电费读数显示「—」 | 宿主还在跑旧版 `index.js`（没有 `/usage` 路由）；完全重启 DSH 后刷新页面。首次冷启动解析日志约 0.5–0.6s 属正常 |
 | Win + 左/右吸附后眼徽蓝底消失、双击右键复位失效 | v2.2.6 及更早；升级 v2.2.7（眼徽渐变 id 隔离 + 折叠状态默认落位修复） |
 | 电费坞挡住工作区列表或 DSH 通知 | v2.2.6 及更早；v2.2.7 起电费坞改为侧栏页脚流内布局 |
+| 更新 DSH 后报 `cannot resolve profile bundle "@sky_wing_dn/dsh-fairy-zzz"` | 多半不是 DSH API 不兼容，而是 profile 的 `link:` / `file:` 依赖指向已删除或移动的本地目录（本次是旧的临时工作树）。在插件管理里移除后重新安装 npm 版或完整仓库目录，并确认 bundle 已启用；本地开发也别把链接目标放在会被清理的临时目录。 |
 
 ## 变更记录
 
-主要节点：v1.1–v1.6 性能与眼徽重写；v1.7 绳网终端皮肤、电费读数、开机颜色校正；v2.0 一键自更新；v2.0.3 电费坞贴底、不再压住会话列表；v2.0.4 内置 Anton 标题字体、朗读文本预处理；v2.1.0 眼徽只在工作区显示、设置页分「语音 / 外观」标签页、侧栏字标与更新胶囊重新对齐、修复滚动条被渐隐层压暗；v2.1.1 语音设置卡收拢、键盘焦点框补全；v2.2.0 本地语音引擎随 DSH 退出自动回收，不再残留 python 进程；v2.2.1 电费坞改为不透明实底，修加载态与滚动时与工作区列表叠字；v2.2.2 修复 Windows 浅色系统下对话正文与设置页文字看不清的问题；v2.2.3 更新浮层列出本次更新、朗读按视觉段落分块；v2.2.4 分屏窄窗下侧栏收起时自动隐藏字标、更新胶囊与电费坞，不再压住会话标题栏和输入框；v2.2.5 开场动画改为开关、每天首次播放一次并支持 SKIP，关闭再开启会重置当天记录；v2.2.6 外观页恢复「重播开场动画」按钮（先收起设置再重播），并兼容宿主设置账户页 CSS 哈希变化、修复充值按钮对比度（社区贡献）；v2.2.7 电费坞改为侧栏页脚流内布局（不再压住列表与 DSH 通知），修复 Win+左/右吸附后眼徽蓝底丢失与双击右键复位失效（DSH 0.3.x 适配）；v2.2.8 仅更新 README 截图与文档（新对话主界面、居中问好、眼徽状态、设置页面），无功能改动。逐版本的用户可见改动见 [docs/CHANGELOG.md](docs/CHANGELOG.md)；实现细节与设计取舍在 [docs/TECHNICAL.md](docs/TECHNICAL.md)。
+主要节点：v1.1–v1.6 性能与眼徽重写；v1.7 绳网终端皮肤、电费读数、开机颜色校正；v2.0 一键自更新；v2.0.3 电费坞贴底、不再压住会话列表；v2.0.4 内置 Anton 标题字体、朗读文本预处理；v2.1.0 眼徽只在工作区显示、设置页分「语音 / 外观」标签页、侧栏字标与更新胶囊重新对齐、修复滚动条被渐隐层压暗；v2.1.1 语音设置卡收拢、键盘焦点框补全；v2.2.0 本地语音引擎随 DSH 退出自动回收，不再残留 python 进程；v2.2.1 电费坞改为不透明实底，修加载态与滚动时与工作区列表叠字；v2.2.2 修复 Windows 浅色系统下对话正文与设置页文字看不清的问题；v2.2.3 更新浮层列出本次更新、朗读按视觉段落分块；v2.2.4 分屏窄窗下侧栏收起时自动隐藏字标、更新胶囊与电费坞，不再压住会话标题栏和输入框；v2.2.5 开场动画改为开关、每天首次播放一次并支持 SKIP，关闭再开启会重置当天记录；v2.2.6 外观页恢复「重播开场动画」按钮（先收起设置再重播），并兼容宿主设置账户页 CSS 哈希变化、修复充值按钮对比度（社区贡献）；v2.2.7 电费坞改为侧栏页脚流内布局（不再压住列表与 DSH 通知），修复 Win+左/右吸附后眼徽蓝底丢失与双击右键复位失效（DSH 0.3.x 适配）；v2.2.8 仅更新 README 截图与文档（新对话主界面、居中问好、眼徽状态、设置页面），无功能改动；v2.2.9 确认 DSH 0.3.0-rc.5 兼容、声明 `engines.dsh`，并更新 Windows 适用系统说明与 MITNC-1.0 分层许可（运行时逻辑不变）。逐版本的用户可见改动见 [docs/CHANGELOG.md](docs/CHANGELOG.md)；实现细节与设计取舍在 [docs/TECHNICAL.md](docs/TECHNICAL.md)。
 
 ## 许可
 
-本仓库自己的代码以 **MIT** 发布，见 [LICENSE](LICENSE)。
+从 **v2.2.9** 起，本仓库中由 SkyWingDN 原创且有权再许可的修改与新增内容采用 **MIT + NO CLAUDE License（MITNC-1.0，SPDX：`LicenseRef-MITNC-1.0`）**，全文见 [LICENSE](LICENSE)。它在 MIT 风格授权的基础上，明确把 Anthropic, PBC 及其关联方、代表其行事的个人，以及由其控制的爬虫、训练 / 评估流程、产品和模型排除在授权之外。这是 **source-available** 自定义许可，不是 OSI 认可的开源许可；对未被排除的任何个人或组织，使用、修改、再分发与商业使用仍然免费。协议源自 [the-shop/mitnc 的 v1.0](https://github.com/the-shop/mitnc/tree/v1.0)。
+
+旧版本与第三方部分不换许可：
+
+- **v2.2.8 及更早**发布的版本，以及已经依 MIT 取得的授权，继续有效。
+- 原插件 [AssassinVIX/fairy-zzz-plugin](https://github.com/AssassinVIX/fairy-zzz-plugin) 及其贡献者的 **MIT** 许可与版权声明保留在 [licenses/AssassinVIX-MIT.txt](licenses/AssassinVIX-MIT.txt)；MITNC-1.0 不撤销也不缩小上游已经授予的权利。
+- 改编自 [Chengzhibense/Fairy-DSH](https://github.com/Chengzhibense/Fairy-DSH) 的部分继续适用 **Apache-2.0**（见 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) 等）；内置 Anton 字体继续适用 **SIL OFL 1.1**（见 [assets/anton/OFL.txt](assets/anton/OFL.txt)）。逐项分层说明见 [NOTICE-fairy-dsh.md](NOTICE-fairy-dsh.md)。
+
+以上只是许可范围说明，不构成法律意见。
 
 《绝区零》与 Fairy 的视觉形象、开机视频素材版权归 miHoYo / HoYoverse 所有；本仓库与米哈游无隶属关系，仅供个人非商业的桌面美化使用，请勿用于商业用途或声称官方授权。本仓库**不含** GPT-SoVITS 模型权重、参考音频或推理引擎。

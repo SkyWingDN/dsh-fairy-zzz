@@ -8,10 +8,10 @@ Boot animation → greeting → docked eye badge, plus a "Wire-Net Terminal" hos
 
 [中文](README.md) · [Changelog](docs/CHANGELOG.md) · [Technical notes](docs/TECHNICAL.md) · [Performance report](docs/PERFORMANCE.md)
 
-![version](https://img.shields.io/badge/version-2.2.8-D8FA00?style=flat-square&labelColor=101110)
+![version](https://img.shields.io/badge/version-2.2.9-D8FA00?style=flat-square&labelColor=101110)
 [![npm](https://img.shields.io/npm/v/@sky_wing_dn%2Fdsh-fairy-zzz?style=flat-square&labelColor=101110&color=D8FA00)](https://www.npmjs.com/package/@sky_wing_dn/dsh-fairy-zzz)
-![license](https://img.shields.io/badge/license-MIT-101110?style=flat-square)
-![platform](https://img.shields.io/badge/DSH-Desktop%20%26%20Web-101110?style=flat-square)
+[![license](https://img.shields.io/badge/license-MITNC--1.0-red?style=flat-square&labelColor=101110)](https://github.com/SkyWingDN/dsh-fairy-zzz/blob/main/LICENSE)
+![platform](https://img.shields.io/badge/platform-Windows-101110?style=flat-square)
 ![deps](https://img.shields.io/badge/runtime%20deps-0-101110?style=flat-square)
 
 **安装（一行）**
@@ -110,7 +110,16 @@ The two community changes in v2.2.6 come from [@mengmengjiang1999](https://githu
 
 ## Install
 
-Requires DeepSeek Harness (desktop app or `dsh web`). The plugin only uses host-provided slots and webServer; it never imports `@deepseek-ai/*` directly.
+### Supported system (read this first)
+
+| System | Status | Notes |
+| --- | --- | --- |
+| **Windows + DSH Desktop** | **Supported; primary and tested platform** | The only desktop environment this project claims to support. v2.2.9 is verified on Windows with DSH Desktop 0.3.0-rc.5; the one-click installer, boot animation, eye badge, fee dock and local voice are all designed for Windows. |
+| **Linux / macOS (including WSL)** | **Not guaranteed; theory only, untested** | The browser-side skin, greetings and fee readout use standard web technology and Node built-ins, so most of the UI could in theory run through `dsh web`; it has not been verified on real hardware, and there is no cross-platform installer (`install-windows.ps1` is Windows-only). **Optional local GPT-SoVITS read-aloud currently hard-codes the Windows layout** (it only finds `python\python.exe` or `py311\python.exe`), so it is unavailable on Linux / macOS unless you adapt the code; pre-recorded greetings still play. |
+
+> In short: **Windows is the supported system; other systems are theoretical `dsh web` compatibility only and are unsupported.** If you want to try Linux / macOS, use a separate `dsh web` profile and accept the compatibility risk. Linux compatibility is a code-path expectation, not an announcement of support.
+
+Requires DeepSeek Harness `0.3.0-rc.5` (this release declares `engines.dsh` as `^0.3.0-rc.5`; stay on v2.2.8 for older DSH). The plugin only uses host-provided slots and webServer; it never imports `@deepseek-ai/*` directly.
 
 ### 1. Install from npm (recommended)
 
@@ -186,6 +195,8 @@ The skin, boot animation and pre-recorded greetings need no engine; only "read r
   models/                # Fairy .pth / .ckpt and reference audio
   py311/                 # optional portable Python
 ```
+
+> The built-in engine manager currently supports the Windows layout only: it looks for `python\python.exe` or `py311\python.exe` inside the engine directory. This part is unavailable on Linux / macOS unless you adapt the code; the skin, boot animation and pre-recorded greetings are unaffected.
 
 Lookup order (an explicit choice always wins):
 
@@ -300,13 +311,22 @@ Attach the tarball from `npm pack` to the GitHub Release; npm-installed users wi
 | Fee readout shows "—" | The host still runs an old `index.js` without `/usage`; restart DSH and refresh. A 0.5–0.6 s first parse is normal |
 | After Win+Left/Right snap the eye's blue disc disappears or double-right-click reset does nothing | v2.2.6 and earlier; upgrade to v2.2.7 (scoped eye-SVG gradient IDs and default placement while the sidebar is collapsed) |
 | Fee dock covers workspace rows or DSH notices | v2.2.6 and earlier; since v2.2.7 the fee dock sits in the sidebar footer flow |
+| After a DSH update: `cannot resolve profile bundle "@sky_wing_dn/dsh-fairy-zzz"` | It is usually not a DSH API incompatibility, but a profile `link:` / `file:` dependency pointing at a deleted or moved local directory (here, an old temporary worktree). Remove and reinstall the npm release or the full repository folder in Plugins, confirm the bundle is enabled, and never keep a development link inside a temp directory that may be cleaned. |
 
 ## Changelog
 
-Milestones: v1.1–v1.6 performance and eye-runtime rewrite; v1.7 Wire-Net Terminal skin, fee readout, boot colour correction; v2.0 one-click self-update; v2.0.3 the fee dock sits above the footer and no longer covers the session list; v2.0.4 bundled Anton title font and speakable-text preprocessing; v2.1.0 workspace-only eye badge, Voice / Appearance settings tabs, realigned sidebar wordmark and update pill, and a scrollbar fade fix; v2.1.1 compact voice settings card and complete keyboard focus rings; v2.2.0 automatically reaps the local voice engine when DSH exits, leaving no python processes behind; v2.2.1 makes the fee dock an opaque solid panel and fixes text bleed-through while loading or scrolling the workspace list; v2.2.2 fixes unreadable chat and settings text on Windows light-mode systems; v2.2.3 lists release notes in the update popover and chunks speech by visual blocks; v2.2.4 hides the wordmark, update pill and fee dock when the sidebar collapses in a narrow split-screen window, so they no longer cover the session header or the composer; v2.2.5 turns the boot animation into a daily-once switch with SKIP, and off → on resets the daily record; v2.2.6 brings back an in-settings "Replay boot animation" button (Settings closes first) and fixes lime primary-button contrast after the host's account-settings CSS-module hash change (community contribution); v2.2.7 moves the fee dock into the sidebar footer flow (no longer covering the list or DSH notices), fixes the missing blue disc and the broken double-right-click reset after a Win+Left/Right snap (DSH 0.3.x adaptation); v2.2.8 only updates the README screenshots and docs (main UI, greeting, eye states, settings), with no functional change. User-visible changes per release live in [docs/CHANGELOG.md](docs/CHANGELOG.md); implementation notes and trade-offs in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Milestones: v1.1–v1.6 performance and eye-runtime rewrite; v1.7 Wire-Net Terminal skin, fee readout, boot colour correction; v2.0 one-click self-update; v2.0.3 the fee dock sits above the footer and no longer covers the session list; v2.0.4 bundled Anton title font and speakable-text preprocessing; v2.1.0 workspace-only eye badge, Voice / Appearance settings tabs, realigned sidebar wordmark and update pill, and a scrollbar fade fix; v2.1.1 compact voice settings card and complete keyboard focus rings; v2.2.0 automatically reaps the local voice engine when DSH exits, leaving no python processes behind; v2.2.1 makes the fee dock an opaque solid panel and fixes text bleed-through while loading or scrolling the workspace list; v2.2.2 fixes unreadable chat and settings text on Windows light-mode systems; v2.2.3 lists release notes in the update popover and chunks speech by visual blocks; v2.2.4 hides the wordmark, update pill and fee dock when the sidebar collapses in a narrow split-screen window, so they no longer cover the session header or the composer; v2.2.5 turns the boot animation into a daily-once switch with SKIP, and off → on resets the daily record; v2.2.6 brings back an in-settings "Replay boot animation" button (Settings closes first) and fixes lime primary-button contrast after the host's account-settings CSS-module hash change (community contribution); v2.2.7 moves the fee dock into the sidebar footer flow (no longer covering the list or DSH notices), fixes the missing blue disc and the broken double-right-click reset after a Win+Left/Right snap (DSH 0.3.x adaptation); v2.2.8 only updates the README screenshots and docs (main UI, greeting, eye states, settings), with no functional change; v2.2.9 confirms DSH 0.3.0-rc.5 compatibility, declares `engines.dsh`, and updates the Windows support notes and layered MITNC-1.0 licensing (no runtime logic change). User-visible changes per release live in [docs/CHANGELOG.md](docs/CHANGELOG.md); implementation notes and trade-offs in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 ## License
 
-This repository's own code is released under the **MIT** license, see [LICENSE](LICENSE).
+Starting with **v2.2.9**, original modifications and additions in this repository by SkyWingDN that it owns or may relicense are released under the **MIT + NO CLAUDE License (MITNC-1.0, SPDX: `LicenseRef-MITNC-1.0`)**, whose full text is in [LICENSE](LICENSE). It is an MIT-style permissive license that explicitly excludes Anthropic, PBC and its affiliates, personnel acting on its behalf, and crawlers, training / evaluation pipelines, products and models it controls. This is a **source-available** custom license, not an OSI-approved open-source license; use, modification, redistribution and commercial use remain free for everyone who is not an Excluded Party. The terms come from [the-shop/mitnc v1.0](https://github.com/the-shop/mitnc/tree/v1.0).
+
+Earlier releases and third-party parts keep their own licenses:
+
+- Releases through **v2.2.8**, and rights already granted under MIT, remain valid.
+- The original [AssassinVIX/fairy-zzz-plugin](https://github.com/AssassinVIX/fairy-zzz-plugin) and its contributors' **MIT** license and copyright notice are preserved in [licenses/AssassinVIX-MIT.txt](licenses/AssassinVIX-MIT.txt); MITNC-1.0 neither revokes nor narrows rights already granted upstream.
+- Material adapted from [Chengzhibense/Fairy-DSH](https://github.com/Chengzhibense/Fairy-DSH) remains under **Apache-2.0** (see [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)), and the bundled Anton font remains under **SIL OFL 1.1** (see [assets/anton/OFL.txt](assets/anton/OFL.txt)). See [NOTICE-fairy-dsh.md](NOTICE-fairy-dsh.md) for the file-by-file layering.
+
+This section explains license scope and is not legal advice.
 
 Zenless Zone Zero and the Fairy character visuals, including the boot video assets, are © miHoYo / HoYoverse. This project is not affiliated with miHoYo and is intended for personal, non-commercial desktop customization only. It ships **no** GPT-SoVITS model weights, reference audio or inference engine.

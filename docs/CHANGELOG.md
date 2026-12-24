@@ -4,6 +4,23 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。记录原则：小改动一行带过，大版本 / 大功能才展开。
 
+## [2.2.9] — 2026-12-24
+
+### 兼容性与修复
+
+- **确认 DSH 0.3.0-rc.5 可运行**：在隔离的 Windows `dsh web` profile（同一份 0.3.0-rc.5 安装）中确认插件 bundle / plugin 行激活，`/fairy-zzz/health`、`/fairy-zzz/usage` 与静态资源返回 200，客户端进入 dock 相并渲染眼徽、侧栏字标与页脚电费坞，控制台无错误。此次故障不是 DSH 更新删除了插件所用 API。
+- **启动时报 `cannot resolve profile bundle` 的根因**：`desktop` profile 的 `@sky_wing_dn/dsh-fairy-zzz` 依赖和 junction 仍指向已不存在的临时工作树 `Desktop\tmp\pr5-review`；DSH 启动时因此把该 bundle 自动禁用。通过插件管理移除失效链接并从完整本地仓库重新安装后，bundle 恢复 `availability: profile` 且插件行为 `active`。排查与重装步骤补入 README。
+- 新增 `engines.dsh: ^0.3.0-rc.5`，让 DSH 在安装和激活时按声明的版本范围校验；更旧的 DSH 留在 v2.2.8。
+
+### 文档
+
+- README 中英文版明确：**适用系统是 Windows**（主要且已实测）；Linux / macOS（含 WSL）仅理论上可经 `dsh web` 运行浏览器侧界面，未实测、不保证，且本地 GPT-SoVITS 朗读的引擎发现目前只支持 Windows 的 `python\python.exe` / `py311\python.exe` 目录布局。
+
+### 许可
+
+- 从本版起，SkyWingDN 原创且有权再许可的修改改用 **MIT + NO CLAUDE License（MITNC-1.0，`LicenseRef-MITNC-1.0`）**；`package.json` 的 `license` 改为 `SEE LICENSE IN LICENSE`。上游 AssassinVIX 的 MIT 文本保留在 `licenses/AssassinVIX-MIT.txt`，Fairy-DSH 的 Apache-2.0 与 Anton 字体的 OFL 许可继续适用；v2.2.8 及更早版本仍按其原 MIT 条款提供。
+- 版本号 2.2.8 → 2.2.9。
+
 ## [2.2.8] — 2026-12-14
 
 ### 变更

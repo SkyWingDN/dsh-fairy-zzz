@@ -5,8 +5,13 @@ This repository is a **modified, unofficial edition** of
 maintained by [SkyWingDN](https://github.com/SkyWingDN). The original DSH
 plugin and its client/host code are Copyright (c) 2026 dsh-fairy-zzz
 contributors (AssassinVIX); modifications in this repository are
-Copyright (c) 2026 SkyWingDN and released under the same MIT license
-(see LICENSE).
+Copyright (c) 2026 SkyWingDN. The upstream code and contributor
+material remain under the MIT license preserved in
+[licenses/AssassinVIX-MIT.txt](licenses/AssassinVIX-MIT.txt). From
+v2.2.9, original modifications and additions by SkyWingDN are released
+under the MIT + NO CLAUDE License (MITNC-1.0, SPDX:
+`LicenseRef-MITNC-1.0`) in [LICENSE](LICENSE). Releases through v2.2.8
+remain available under the MIT terms they were published with.
 
 ## Fairy-DSH (Apache-2.0) attribution
 
@@ -73,11 +78,24 @@ Performance work done by SkyWingDN with DeepSeek Harness (see
 
 ## License layering
 
-- The repository as a whole (the modifications by SkyWingDN) is released under
-  the MIT license in [LICENSE](LICENSE).
-- The original plugin by AssassinVIX is MIT licensed (Copyright (c) 2026 dsh-fairy-zzz contributors / AssassinVIX).
+- From v2.2.9, the original modifications and additions by SkyWingDN that it
+  owns or may relicense are source-available under the **MIT + NO CLAUDE
+  License (MITNC-1.0)** in [LICENSE](LICENSE), SPDX identifier
+  `LicenseRef-MITNC-1.0`. It is an MIT-style custom license that excludes
+  Anthropic, PBC and its affiliates from the granted rights; it is not an
+  OSI-approved open-source license. Earlier releases through v2.2.8 and copies
+  already published under MIT remain under their original MIT grant.
+- MITNC-1.0 is layered over, not substituted for, third-party licenses: it does
+  not revoke or narrow rights those licensors already granted.
+- The original plugin by AssassinVIX and dsh-fairy-zzz contributors is MIT
+  licensed; the upstream license text, including its third-party notice, is
+  preserved in [licenses/AssassinVIX-MIT.txt](licenses/AssassinVIX-MIT.txt).
 - The eye-core SVG, the eyelid clip mechanism and the idle-motion runtime adapted
   from Fairy-DSH are Apache-2.0; the full text is in
   [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) and the Fairy-DSH NOTICE and
   trademark notice are in [licenses/Fairy-DSH-NOTICE.txt](licenses/Fairy-DSH-NOTICE.txt)
   and [licenses/Fairy-DSH-TRADEMARKS.md](licenses/Fairy-DSH-TRADEMARKS.md).
+- The bundled Anton font remains under SIL OFL 1.1
+  ([assets/anton/OFL.txt](assets/anton/OFL.txt)); the Fairy / Zenless Zone Zero
+  artwork, names and media remain subject to the rights and non-commercial
+  limitations described above.
