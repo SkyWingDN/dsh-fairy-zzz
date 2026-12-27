@@ -609,14 +609,19 @@ window.__ModuleLoader__.load({
       let account
       let active
       try {
-        /* 账户服务挂在 ctx.remote 上；旧的挂法（独立 remote.account）也兼容 */
+        /* 账户服务挂在 ctx.remote 上（inject 服务键为 remote:account，属性访问仍是点号 ctx.remote.account）；旧的挂法（独立 remote.account）也兼容 */
         account = (ctx.remote && ctx.remote.account) || (ctx['remote.account'] && ctx['remote.account'].account) || null
         active = ctx.locale && ctx.locale.getSnapshot ? ctx.locale.getSnapshot().active : undefined
       } catch (cause) {
         return { ok: false, reason: '账户服务不可用：' + (cause && cause.message ? cause.message : cause) }
       }
       if (!account || typeof account.getBalance !== 'function') return { ok: false, reason: '账户服务未就绪' }
-      const version = (typeof globalThis.__DSH_CLIENT_VERSION__ === 'string' && globalThis.__DSH_CLIENT_VERSION__) || '0.2.1-rc.2'
+      /* DSH 0.4.0-rc.1 起宿主不再注入 __DSH_CLIENT_VERSION__：优先读启动图 window.__DSH_BOOT__.release.version，
+         旧全局变量与硬编码版本号仅作回退（老宿主 / 启动图缺 release 时）。 */
+      const bootRelease = globalThis.__DSH_BOOT__ && globalThis.__DSH_BOOT__.release
+      const version = (bootRelease && typeof bootRelease.version === 'string' && bootRelease.version)
+        || (typeof globalThis.__DSH_CLIENT_VERSION__ === 'string' && globalThis.__DSH_CLIENT_VERSION__)
+        || '0.4.0-rc.1'
       try {
         const res = await account.getBalance({
           version,
@@ -692,8 +697,8 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ *
      * v2.0.0 插件自更新：向 npm registry 查新版本，一键让宿主替换当前插件
      * ------------------------------------------------------------------ *
-     宿主把插件管理服务挂在 ctx.remote.pluginManager 上（与 ctx.remote.account 同一套
-     remote 服务，页面侧可以直接调用）：
+     宿主把插件管理服务挂在 ctx.remote.pluginManager 上（inject 服务键为 remote:pluginManager / remote:account；
+     属性访问保持点号，与 ctx.remote.account 同一套 remote 服务，页面侧可以直接调用）：
        listVersions(name)             → 比较 profile 里已安装的版本和 registry，versions[0] 即最新
        updateBundle(name, version, …) → 真正执行「移除旧版 + 安装新版」
      只有「从 npm 装的第三方插件」才能更新：link: 本地目录安装会被宿主拒绝
@@ -712,6 +717,10 @@ window.__ModuleLoader__.load({
        新版本优先从 npm 清单的 updateNotes 字段读；已发布但没带字段的旧版本用这里的兜底，
        这样本机从 2.2.4 升 2.2.5 也能看到这一版改了什么。 */
     const UPDATE_NOTES_FALLBACK = {
+      '2.3.0': [
+        '适配 DSH 0.4.0-rc.1：engines.dsh 升至 ^0.4.0-rc.1；inject 关联服务键迁移为 remote:account / remote:pluginManager（属性访问仍为点号）；locale 基准键改为 zh / en；账户客户端版本号改读 __DSH_BOOT__.release.version。',
+        '兼容性说明：本版起不再声明支持 0.3.x，旧宿主请留在 v2.2.9。',
+      ],
       '2.2.8': [
         '仅更新 README 截图与文档（新对话主界面、居中问好、眼徽状态、设置页面）；功能与 2.2.7 相同，无需特意更新。',
       ],
@@ -808,8 +817,8 @@ window.__ModuleLoader__.load({
       })
     }
 
-    /* 宿主把插件管理服务挂在 remote 命名空间上（服务名 remote.pluginManager）。
-       v2.0.2 修复：2.0.0/2.0.1 只 inject 了 remote.account，访问 ctx.remote.pluginManager
+    /* 宿主把插件管理服务挂在 remote 命名空间上（inject 服务键 remote:pluginManager，属性访问仍是点号 ctx.remote.pluginManager）。
+       v2.0.2 修复：2.0.0/2.0.1 只 inject 了 remote:account，访问 ctx.remote.pluginManager
        时 cordis 会抛 `cannot get property "remote.pluginManager" without inject`，
        结果检查永远静默失败、胶囊从来不出现。这里除了补 inject，也做一层兜底。 */
     function pluginManagerOf(ctx) {
@@ -5374,9 +5383,9 @@ html[data-fz3-theme="light"] [class*="_shortcut_"] [class*="_key"]{color:rgba(16
      * 挂载
      * ------------------------------------------------------------------ */
     return {
-      inject: ['slots', 'locale', 'theme', 'remote', 'remote.account', 'remote.pluginManager'],
+      inject: ['slots', 'locale', 'theme', 'remote', 'remote:account', 'remote:pluginManager'],
       apply(ctx) {
-        /* 账户余额等接口要经过 ctx 上的远程服务，气泡里用 runtime.ctx 取 */
+        /* 账户余额等接口要经过 ctx 上的远程服务（inject 关联服务键为 remote:account / remote:pluginManager，属性访问仍为点号），气泡里用 runtime.ctx 取 */
         runtime.ctx = ctx
         const guard = (label, fn) => {
           try {
@@ -5392,8 +5401,8 @@ html[data-fz3-theme="light"] [class*="_shortcut_"] [class*="_key"]{color:rgba(16
         guard('locale', () => {
           const locale = ctx.get && ctx.get('locale')
           if (!locale || typeof locale.register !== 'function') return
-          locale.register(NS, 'zh-CN', ZH)
-          locale.register(NS, 'en-US', EN)
+          locale.register(NS, 'zh', ZH)
+          locale.register(NS, 'en', EN)
           tr = locale.bind(NS)
         })
 

@@ -1,15 +1,15 @@
 {
   "name": "@sky_wing_dn/dsh-fairy-zzz",
-  "version": "2.2.9",
+  "version": "2.3.0",
   "updateNotes": [
-    "兼容性与文档维护：在 DSH 0.3.0-rc.5 下验证；声明 engines.dsh 为 ^0.3.0-rc.5；README 写明 Windows 为主要适用系统，并说明 Linux/macOS 仅理论可经 dsh web 使用、未实测，本地语音仅支持 Windows。",
-    "许可变更：SkyWingDN 原创修改改用 MIT + NO CLAUDE License（MITNC-1.0）；上游 MIT 与 Fairy-DSH Apache-2.0 许可继续保留。"
+    "适配 DSH 0.4.0-rc.1：engines.dsh 升至 ^0.4.0-rc.1；client 插件 inject 的 remote.account / remote.pluginManager 迁移为 remote:account / remote:pluginManager（属性访问仍为点号）；locale 词典改用 zh / en 基准键；账户接口的客户端版本号改读 __DSH_BOOT__.release.version。",
+    "兼容性说明：本版起不再声明支持 0.3.x（engines.dsh 下界为 0.4.0-rc.1），旧宿主请留在 v2.2.9。"
   ],
   "description": "Unofficial Zenless Zone Zero \"Fairy\" H.D.D skin for the DSH Web UI: boot animation, animated eye badge, hour-based greeting, Wire-Net Terminal host skin, always-on fee readout, and optional local GPT-SoVITS voice. Starts from AssassinVIX/fairy-zzz-plugin (MIT); eye artwork from Chengzhibense/Fairy-DSH (Apache-2.0); changelog in docs/CHANGELOG.md.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
-    "dsh": "^0.3.0-rc.5"
+    "dsh": "^0.4.0-rc.1"
   },
   "author": "SkyWingDN; original plugin by AssassinVIX",
   "contributors": [

@@ -4,6 +4,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。记录原则：小改动一行带过，大版本 / 大功能才展开。
 
+## [2.3.0] — 2026-12-27
+
+### 兼容性与修复
+
+- **适配 DSH 0.4.0-rc.1**：`engines.dsh` 从 `^0.3.0-rc.5` 升至 `^0.4.0-rc.1`，解决在 0.4.0-rc.1 上因版本声明过时被拒载的问题；本版起不再声明支持 0.3.x，旧宿主请留在 v2.2.9。
+- **核实结论**：逐项对照 0.4.0-rc.1 安装源码与 v0.4.0-alpha.1 / alpha.2 / alpha.3 升级指南，插件使用的 Host / Client API（`dsh.bundle.patch`、`window.__ModuleLoader__.load`、`ctx.slots.inject/register` 与 7 个槽位、`theme.overrideTokens`、`locale.register/bind`、`ctx.webServer.register`、`ctx.get('agents')`、6 个事件、`ctx.remote.account.getBalance`、`ctx.remote.pluginManager.listVersions/updateBundle`）全部仍存在且签名兼容；`index.js` 无功能改动。
+- **`inject` 关联服务键迁移**（升级指南 v0.4.0-alpha.1 `cordis-associate-colon`）：`'remote.account'` / `'remote.pluginManager'` 改为 `'remote:account'` / `'remote:pluginManager'`；运行时属性访问仍是 `ctx.remote.account` / `ctx.remote.pluginManager`。0.4.0-rc.1 的 Cordis 对点号键仍保留 `.` → `:` 归一化兼容，但属过渡行为，后续破坏性版本会移除，本版先行迁移。
+- **locale 词典注册键**：`'zh-CN'` / `'en-US'` 改为宿主基准语言 id `'zh'` / `'en'`。宿主按活动语言与回退链精确匹配，旧键永不命中（英文界面 5 个词条此前一直回退中文）；这是顺手修复的既有问题，并非 0.4.0 回归。
+- **账户接口的客户端版本号**：宿主不再注入 `globalThis.__DSH_CLIENT_VERSION__`，改为优先读 `window.__DSH_BOOT__.release.version`，旧全局变量与硬编码 `'0.4.0-rc.1'` 保留为回退。
+- **运行时验证**：已在 0.4.0-rc.1 隔离实例与当前 desktop profile 验证。
+
+### 文档
+
+- README 中英文版同步版本徽章、适用系统 / 宿主版本、`engines.dsh` 前置说明与变更记录摘要；`docs/TECHNICAL.md` 同步版本头、client 契约片段与变更记录。
+- 版本号 2.2.9 → 2.3.0。
 ## [2.2.9] — 2026-12-24
 
 ### 兼容性与修复
