@@ -4,6 +4,28 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。记录原则：小改动一行带过，大版本 / 大功能才展开。
 
+## [2.3.1] — 2027-01-01
+
+### 修复
+
+- **电费统计补上 `compaction/summary`（主因）**：上下文压缩时独立付费的摘要模型调用（事件自带 `data.model` / `data.usage`）此前完全没计入；现在按事件发生时刻同价目、同峰谷计价，并计入今日调用次数。排查快照（2026-12-30 21:29）今日 3 次摘要共 **1.983296 元**（真实费用 13.02%），其中 2 次发生在子会话；全量历史 7 次共 4.024032 元。
+- **seeded fork 去重**：读会话 header 的 `isSeeded`，丢弃继承前缀直到**最后一个** `session/end-seed {data.inherited:true}`；普通会话里 `data={}` 的 `session/end-seed` 不是继承标记。spawn 子会话（`origin=subagent, isSeeded=false`）照常计费——它们本来就是独立账单，不能过滤。
+- **`assistant/attempt` 流内 usage 与流内回退**：`assistant/message` 缺 `data.usage` 时回退到流里最后一个 `usage` chunk；`assistant/attempt` 只认流内 usage；按官方 `tokenUsage` 投影的 `(turn, step)` 替换槽只记差额，`finish` chunk 或 `llm/retry-started` 关闭替换槽（真实重试的两次调用都计入），全 0 样本不计调用次数。按新口径可算到 2026-12-06 那次 `CONTENT_REFUSED` attempt 的 0.017419 元。
+- **`/fairy-zzz/usage` 的 `turn` 只取主会话**：不再取 mtime 最新的会话（子智能体 / 侧边对话会抢占），改为从非 seeded、`origin` 不是 `subagent` / `side` 的主会话里选最近写入的一个；最后一条是摘要事件（无 turn）时向前找最后一条带 turn 的样本。
+- **法定节假日峰谷修复（用户报告：2027-01-01 元旦周五仍按工作日高峰计费）**：根因是 `HOLIDAY_RANGES` 只列到 2026 年、缺年份退回「纯工作日」。按国务院办公厅《关于 2027 年部分节假日安排的通知》（国办发明电〔2026〕10 号，2026-11-05，[gov.cn](https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm)）补齐 2027 年放假日期：元旦 1/1–1/3、春节 2/5–2/13、清明 4/3–4/5、劳动节 5/1–5/5、端午 6/9、中秋 9/15、国庆 10/1–10/7（首尾都算）。只收放假日期；调休上班日 1/31、2/14、5/8、9/26、10/9 全在周末，按官方规则周末一律空闲、不因调休上班改判高峰。`HOLIDAY_RANGES` / `isPeakAt` / `nextPeakFlip` / `peakState` 改为命名导出供测试直接调用（不影响插件 `name` / `inject` / `apply` 契约，`index.js` 顶层无副作用）。
+- **长假换档倒计时修复**：`nextPeakFlip` 的搜索上限原为 7 天，春节（空档 10 天 15 小时）与 2027 国庆（7 天 15 小时）会落在长假中间误报换价点（如 2026-02-20 18:30 显示「7 天后转十倍电费」却仍是谷价）；上限改为 16 天，覆盖「9 天长假 + 前后周末」最坏情况。元旦等节假日 `nextAt` 稳定指向节后第一个工作日 09:00，不会分钟级来回跳。
+- **文案**：`peakState.window` 与电费坞规则行补上「（法定节假日除外）」。电费坞 255px 固定宽（内容宽约 233px）下，按 11px 字号估算原规则行（约 237px）本就占 2 行，补后约 330px 按估算仍为 2 行；未改 CSS，也未在真实 GUI 截图复测，若窄窗下多折一行需再缩短文案。
+- **诊断**：`/usage?diag=1` 新增 `seededSessions`、`skippedInherited`、`compactionCalls`、`attemptCalls`、`unknownModels`，以及节假日表覆盖诊断 `holidayYears`（当前 `["2026","2027"]`）与 `holidayTableCoversCurrentYear`（当前北京年份是否已覆盖，漏补年份时直接可见）。未知模型仍按 Flash 价兜底（不硬编码未核实价格），由 `unknownModels` 点名；不落盘的辅助模型调用（标题 / 时间线 / 翻译）仍属已知限制。
+
+### 测试与文档
+
+- 新增 `tests/usage.test.mjs`（Node 内置 `node:test`，13 项；`npm test` 即 `node --test`）：spawn 不漏不重、seeded fork 去重与嵌套 fork 最后标记、普通 `data={}` end-seed 不误判、compaction 摘要计费与模型归属、attempt 流内 usage / `finish` 与 `llm/retry-started` 替换槽、流内回退、增量追加 / 半帧恢复与全量重解一致、未知模型诊断。
+- 新增 `tests/holiday.test.mjs`（9 项；`npm test` 共 22 项）：2027 元旦全天逐分钟 off-peak、每个 2027 节假日区间全天 off-peak 且区间内工作日 10:00 / 15:00 低峰、调休上班的周末仍空闲、假期首尾工作日恢复高峰、2027-01-04 工作日峰段边界（09:00 含 / 12:00 不含 / 14:00 含 / 18:00 不含）、2026 旧规则不回归、长假 `nextPeakFlip` 指向节后首个工作日 09:00、元旦假期内换价点稳定不来回跳、`peakState` 契约与 `holidayYears` / `holidayTableCoversCurrentYear` 诊断、导入 `index.js` 无顶层副作用。
+- 节假日修复验收（2027-01-01 北京时间）：修复前 `peakState(2027-01-01T10:00+08:00)` 返回 `offPeak:false` / `十倍电费` / `nextClock:12:00`；修复后返回 `offPeak:true` / `五倍电费` / `nextAt = 2027-01-04T09:00+08:00`（周一）/ `nextClock:09:00`；导入真实 `index.js` 用当前时刻 `new Date()`（2027-01-01 16:xx）验证同样 `offPeak:true`。`npm test` 22/22 通过，`node --check index.js` / `client.js`、`JSON.parse(package.json)`、`scripts/build-client.mjs --check` 通过。
+- 夹具验收：fork `2.501 / 3` → **1.5006 元 / 2 次**，spawn 保持 **1.506 / 2**（`turn` 由子会话 0.502 改为父主会话 **1.004**），compaction `0.208 / 1` → **1.248 / 2**，attempt `0.0084 / 1` → **0.0156 / 2**。真实日志同一时刻快照下，插件 `today` 与「官方 `tokenUsage` 投影 + 摘要」逐 token / 次数 / 金额相等。
+- README 中英文版同步版本徽章、电费读数说明、适用系统验证说明与里程碑摘要；`docs/TECHNICAL.md` 同步版本头、§10 索引、§11.1 / §12.3 / §16.3 用量章节与 §19；`package.json` 的 `updateNotes` 与 `client.js` 的 `UPDATE_NOTES_FALLBACK` 增加 2.3.1 摘要；`package.json` 新增 `scripts.test`。
+- 版本号 2.3.0 → 2.3.1。
+
 ## [2.3.0] — 2026-12-27
 
 ### 兼容性与修复

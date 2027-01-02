@@ -647,8 +647,15 @@ function cleanText(raw) {
 /* ---------------------------------------------------------------- 用量与花费
    数据源：<DSH_HOME>/sessions/<项目>/<会话>/session.v4.jsonl.zstd（DSH_HOME 未
    设置时退回 ~/.dsh，与上游一致）。日志是多帧 zstd 拼接，逐帧解压后每行一个
-   事件；只有 assistant/message 事件带 data.usage，字段
-   { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens }。
+   事件。计费口径对齐 DSH 0.4 的 tokenUsage 投影，并补上独立摘要调用：
+     - assistant/message：data.usage 优先，缺省回退到流里最后一个 usage chunk；
+     - assistant/attempt：只认流内 usage；同 (turn, step) 的后一个样本按官方
+       「替换槽」只记差额，llm/retry-started 或带 finish chunk 的 attempt 关闭槽；
+     - compaction/summary：一次独立付费的摘要模型调用，按 data.model 计价；
+     - seeded 会话（header isSeeded=true）丢掉继承前缀，直到最后一个带
+       data.inherited===true 的 session/end-seed（普通会话的 data={} end-seed
+       不是继承标记）。origin=subagent 的 spawn 子会话照常计费，只是不参与 turn
+       的主会话选择。
    宿主写日志是纯追加：活跃会话的日志会持续变长（本机实测单文件 6MB，每次全量
    重解约 240ms），所以缓存里额外记住解析到哪一帧，文件变长时只解压新帧。 */
 const DSH_ROOT = process.env.DSH_HOME || join(homedir(), '.dsh')
@@ -667,8 +674,19 @@ const DEFAULT_PRICE = PRICES['deepseek-flash']
 const BJ_OFFSET = 8 * 60 * 60 * 1000
 const PEAK_RANGES = [[9 * 60, 12 * 60], [14 * 60, 18 * 60]]
 
-/* 2026 年法定节假日（国办发明电〔2025〕，首尾都算）。新年份要补一行，缺年份时按纯工作日算。 */
-const HOLIDAY_RANGES = [
+/* 中国法定节假日（放假日期的北京时间自然日区间，首尾都算），只用于让 isPeakAt 排除高峰。
+   2026 年：国办发明电〔2025〕（国务院办公厅 2026 年部分节假日安排）。
+   2027 年：国办发明电〔2026〕10 号《国务院办公厅关于 2027 年部分节假日安排的通知》
+           （2026-11-05 发布，https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm）：
+           元旦 1/1–1/3、春节 2/5–2/13、清明 4/3–4/5、劳动节 5/1–5/5、端午 6/9、中秋 9/15、国庆 10/1–10/7。
+   只收「放假日期」：调休上班日（2027 年 1/31、2/14、5/8、9/26、10/9，均落在周末）不进表——
+   官方规则是周末全部空闲，不能因为调休上班就改判高峰；若某年调休上班日落在工作日，它也不是
+   法定节假日，isPeakAt 会按「工作日且不在本表」自然算高峰。
+   新年份维护：国务院办公厅通常在前一年 11 月发布次年安排，届时在表尾追加 7 段并把注释里的文号
+   更新，同步 tests/holiday.test.mjs 与 docs/TECHNICAL.md §11.1。缺年份时的行为：退回「纯工作日」
+   规则（周末空闲、工作日 09–12 / 14–18 高峰），不会报错但会按工作日计费；
+   /fairy-zzz/usage?diag=1 的 diag.holidayYears / diag.holidayTableCoversCurrentYear 用来发现漏补。 */
+export const HOLIDAY_RANGES = [
   ['2026-01-01', '2026-01-03'], // 元旦
   ['2026-02-15', '2026-02-23'], // 春节
   ['2026-04-04', '2026-04-06'], // 清明节
@@ -676,6 +694,13 @@ const HOLIDAY_RANGES = [
   ['2026-06-19', '2026-06-21'], // 端午节
   ['2026-09-25', '2026-09-27'], // 中秋节
   ['2026-10-01', '2026-10-07'], // 国庆节
+  ['2027-01-01', '2027-01-03'], // 元旦（周五至周日）
+  ['2027-02-05', '2027-02-13'], // 春节（除夕至正月初八；1/31、2/14 周日调休上班，仍按周末空闲）
+  ['2027-04-03', '2027-04-05'], // 清明节（周六至周一）
+  ['2027-05-01', '2027-05-05'], // 劳动节（周六至周三；5/8 周六调休上班，仍按周末空闲）
+  ['2027-06-09', '2027-06-09'], // 端午节（周三，1 天）
+  ['2027-09-15', '2027-09-15'], // 中秋节（周三，1 天）
+  ['2027-10-01', '2027-10-07'], // 国庆节（周五至周四；9/26 周日、10/9 周六调休上班，仍按周末空闲）
 ]
 const HOLIDAY_DAYS = new Set()
 for (const [from, to] of HOLIDAY_RANGES) {
@@ -683,6 +708,8 @@ for (const [from, to] of HOLIDAY_RANGES) {
     HOLIDAY_DAYS.add(new Date(t).toISOString().slice(0, 10))
   }
 }
+/* 节假日表实际覆盖的年份（从展开后的日期集合取，区间跨年也不会漏）。只给诊断用。 */
+const HOLIDAY_YEARS = [...new Set([...HOLIDAY_DAYS].map((d) => d.slice(0, 4)))].sort()
 
 /* 把时刻换算成北京时间的日期 / 星期 / 当天分钟数 */
 function beijingStamp(ms) {
@@ -694,20 +721,26 @@ function beijingStamp(ms) {
   }
 }
 
-function isPeakAt(ms) {
+export function isPeakAt(ms) {
   const s = beijingStamp(ms)
   if (s.weekday === 0 || s.weekday === 6) return false
   if (HOLIDAY_DAYS.has(s.date)) return false
   return PEAK_RANGES.some(([from, to]) => s.minute >= from && s.minute < to)
 }
 
-/* 下一次换价：逐分钟找第一个状态翻转的整分（最长间隔是周五 18:00 → 周一 09:00，7 天足够）。
+/* 下一次换价：逐分钟找第一个状态翻转的整分（返回北京时间整分时间戳）。
    从「当前时刻所在的整分」开始比对：上游从下一分钟才开始查，08:59:30 → 09:00:00 这种
-   整分翻价点会晚一分钟，客户端倒计时和换价刷新也跟着晚一分钟。 */
-function nextPeakFlip(ms) {
+   整分翻价点会晚一分钟，客户端倒计时和换价刷新也跟着晚一分钟。
+   搜索上限必须是 16 天：纯周末空档最长 63 小时（周五 18:00 → 周一 09:00），但春节 / 国庆叠加
+   周末后长得多——2026 春节 02-13 18:00 → 02-24 09:00（10 天 15 小时）、2027 春节
+   02-04 18:00 → 02-15 09:00（10 天 15 小时）、2027 国庆 09-30 18:00 → 10-08 09:00
+   （7 天 15 小时）。旧上限 7 天会把 2026-02-20 18:30 这类长假中间时刻当成换价点，倒计时
+   显示「7 天后转十倍电费」却仍是谷价；16 天覆盖「9 天长假 + 前后周末」的最坏情况，只在
+   一直没找到翻转时才会走到上限（正常几小时内就返回），兜底返回上限本身而不是抛错。 */
+export function nextPeakFlip(ms) {
   const current = isPeakAt(ms)
   let t = Math.ceil(ms / 60_000) * 60_000
-  const limit = t + 7 * 86_400_000
+  const limit = t + 16 * 86_400_000
   while (t < limit) {
     if (isPeakAt(t) !== current) return t
     t += 60_000
@@ -715,7 +748,7 @@ function nextPeakFlip(ms) {
   return t
 }
 
-function peakState(now = new Date()) {
+export function peakState(now = new Date()) {
   const time = now.getTime()
   const offPeak = !isPeakAt(time)
   const flipAt = nextPeakFlip(time)
@@ -726,7 +759,7 @@ function peakState(now = new Date()) {
   return {
     offPeak,
     label: offPeak ? '五倍电费' : '十倍电费',
-    window: '工作日 09–12、14–18 十倍电费，其余时段五倍电费',
+    window: '工作日（法定节假日除外）09–12、14–18 十倍电费，其余时段五倍电费',
     remainMs,
     nextAt: flipAt,
     nextClock: hh + ':' + mm,
@@ -821,6 +854,132 @@ function zstdFrameLength(buf, start) {
   return p > size ? -1 : p - start
 }
 
+/* 单个日志的解析状态，随 usageCache 持久化，增量续解时接着用：
+     headerSeen / seeded / origin  会话 header：seeded 要丢继承前缀，origin 用来选主会话
+     cutSeq                        最后一个 inherited:true 的 session/end-seed 的 seq
+     last                          官方 tokenUsage 的替换槽 { turn, step, buckets }
+     model                         最近一次 model/selection 或 request/context 的模型
+                                   （assistant/attempt 事件本身不带模型）
+     skipped                       被丢掉的继承事件数（只给诊断看） */
+function emptyUsageState() {
+  return { headerSeen: false, seeded: false, origin: '', cutSeq: null, last: null, model: '', skipped: 0 }
+}
+
+/* 流里最后一个指定类型的 chunk（dsh-llm/src/assistant-stream.ts 的 lastAssistantStreamChunk） */
+function lastStreamChunk(stream, type) {
+  if (!Array.isArray(stream)) return undefined
+  for (let i = stream.length - 1; i >= 0; i--) {
+    const record = stream[i]
+    if (record?.type === 'chunk' && record.chunk?.type === type) return record.chunk
+  }
+  return undefined
+}
+
+/* 官方 usageOf：assistant/message 优先 data.usage，缺省回退流内 usage；attempt 只认流内 */
+function eventUsage(ev) {
+  const data = ev?.data
+  if (ev?.type !== 'assistant/message' && ev?.type !== 'assistant/attempt') return undefined
+  if (ev.type === 'assistant/message' && data?.usage !== undefined) return data.usage
+  return lastStreamChunk(data?.stream, 'usage')?.usage
+}
+
+function usageBuckets(usage) {
+  return {
+    input: Number(usage?.inputTokens) || 0,
+    output: Number(usage?.outputTokens) || 0,
+    hit: Number(usage?.cacheReadTokens) || 0,
+    write: Number(usage?.cacheWriteTokens) || 0,
+  }
+}
+
+/* 把一个事件并进用量流：改 state，把新产生的计费样本 push 进 events。
+   对齐 dsh-token-meter/src/usage-projection.ts 的 apply：
+     - 同 (turn, step) 的后一个样本替换前一个，只记差额（被替换的旧样本不重复计）；
+     - llm/retry-started 或带 finish chunk 的 assistant/attempt 关闭替换槽，
+       下一次尝试重新全额计入（真实的重试就是两次模型调用）；
+     - 全 0 的样本不计调用次数（与官方投影 / 对账脚本一致）。
+   seeded 会话按 seq 丢继承前缀：只认最后一个 inherited:true 的 session/end-seed
+   之后的事件；迟到的更晚标记会把此前误收的继承事件再剔掉（嵌套 fork）。 */
+function applyUsageEvent(state, ev, events) {
+  if (!ev || typeof ev !== 'object') return
+  const seq = typeof ev.seq === 'number' ? ev.seq : null
+  if (ev.type === 'session') {
+    if (!state.headerSeen) {
+      state.headerSeen = true
+      state.seeded = ev.isSeeded === true
+      state.origin = typeof ev.origin === 'string' ? ev.origin : ''
+    }
+    return
+  }
+  if (state.seeded) {
+    if (ev.type === 'session/end-seed' && ev.data?.inherited === true) {
+      const cut = seq === null ? Number.NEGATIVE_INFINITY : seq
+      if (state.cutSeq === null || cut > state.cutSeq) {
+        state.cutSeq = cut
+        state.last = null
+        for (let i = events.length - 1; i >= 0; i--) {
+          if (typeof events[i].seq === 'number' && events[i].seq <= cut) events.splice(i, 1)
+        }
+      }
+    }
+    if (state.cutSeq === null || (seq !== null && seq <= state.cutSeq)) {
+      state.skipped += 1
+      return
+    }
+  }
+  if (ev.type === 'model/selection' || ev.type === 'request/context') {
+    if (typeof ev.data?.model === 'string' && ev.data.model) state.model = ev.data.model
+    return
+  }
+  if (ev.type === 'llm/retry-started') {
+    if (state.last && state.last.turn === ev.data?.turn && state.last.step === ev.data?.step) state.last = null
+    return
+  }
+  if (ev.type === 'assistant/message' || ev.type === 'assistant/attempt') {
+    const usage = eventUsage(ev)
+    if (!usage || typeof ev.time !== 'number') return
+    const buckets = usageBuckets(usage)
+    const turn = ev.data?.turn
+    const step = ev.data?.step
+    const previous = state.last && state.last.turn === turn && state.last.step === step ? state.last.buckets : undefined
+    const closes = ev.type === 'assistant/attempt' && lastStreamChunk(ev.data?.stream, 'finish') !== undefined
+    state.last = closes ? null : { turn, step, buckets }
+    if (previous && previous.input === buckets.input && previous.output === buckets.output
+      && previous.hit === buckets.hit && previous.write === buckets.write) return
+    const delta = {
+      input: buckets.input - (previous?.input || 0),
+      output: buckets.output - (previous?.output || 0),
+      hit: buckets.hit - (previous?.hit || 0),
+      write: buckets.write - (previous?.write || 0),
+    }
+    if (delta.input === 0 && delta.output === 0 && delta.hit === 0 && delta.write === 0) return
+    events.push({
+      time: ev.time,
+      seq,
+      turn,
+      model: ev.type === 'assistant/message'
+        ? (ev.data?.message?.source?.model || state.model || '')
+        : (state.model || ''),
+      ...delta,
+      /* 替换前一个样本只补差额：同一次尝试不算新的一次调用 */
+      replaces: previous !== undefined,
+      kind: ev.type,
+    })
+    return
+  }
+  if (ev.type === 'compaction/summary') {
+    const usage = ev.data?.usage
+    if (!usage || typeof ev.time !== 'number') return
+    events.push({
+      time: ev.time,
+      seq,
+      model: ev.data?.model || state.model || '',
+      ...usageBuckets(usage),
+      kind: 'compaction/summary',
+    })
+  }
+}
+
 /* 解一份日志，只留用量事件（避免把工具输出全塞进内存）。日志只追加，所以文件
    变长时从上次没解开的帧接着解；只有首次 / 文件被重写时才整份重解。
    pruneBefore > 0 时只保留该时刻之后的事件（collectUsage 传当天 0 点，长期驻留的
@@ -856,11 +1015,13 @@ export function readUsageEvents(file, known, pruneBefore = 0) {
   /* 增量条件：同一文件、只变长、续解位置恰好是帧起点；否则整份重解。 */
   let from = 0
   let events = []
+  let state = emptyUsageState()
   if (cached && size > cached.size && cached.parsedTo >= 0 && cached.parsedTo < size) {
     const at = cached.parsedTo
     if (buf[at] === ZSTD_MAGIC[0] && buf[at + 1] === ZSTD_MAGIC[1] && buf[at + 2] === ZSTD_MAGIC[2] && buf[at + 3] === ZSTD_MAGIC[3]) {
       from = at
       events = cached.events
+      state = cached.state || emptyUsageState()
     }
   }
 
@@ -890,19 +1051,7 @@ export function readUsageEvents(file, known, pruneBefore = 0) {
       } catch {
         continue
       }
-      if (ev?.type !== 'assistant/message') continue
-      const usage = ev?.data?.usage
-      const time = ev?.time
-      if (!usage || typeof time !== 'number') continue
-      events.push({
-        time,
-        turn: ev?.data?.turn,
-        model: ev?.data?.message?.source?.model || '',
-        input: Number(usage.inputTokens) || 0,
-        output: Number(usage.outputTokens) || 0,
-        hit: Number(usage.cacheReadTokens) || 0,
-        write: Number(usage.cacheWriteTokens) || 0,
-      })
+      applyUsageEvent(state, ev, events)
     }
     cursor += frameLen
   }
@@ -915,7 +1064,7 @@ export function readUsageEvents(file, known, pruneBefore = 0) {
     if (oldest.done) break
     usageCache.delete(oldest.value)
   }
-  usageCache.set(file, { mtimeMs: st.mtimeMs, size, events, parsedTo, pruneBefore })
+  usageCache.set(file, { mtimeMs: st.mtimeMs, size, events, parsedTo, pruneBefore, state })
   return events
 }
 
@@ -923,20 +1072,29 @@ function emptyBucket(extra) {
   return { hit: 0, miss: 0, out: 0, cost: 0, calls: 0, ...extra }
 }
 
-/* 每一笔都按它自己发生的那一刻计价：白天跑的算高峰价，夜里补跑的算空闲价 */
-function addToBucket(bucket, ev) {
-  const price = PRICES[ev.model] || DEFAULT_PRICE
+/* 每一笔都按它自己发生的那一刻计价：白天跑的算高峰价，夜里补跑的算空闲价。
+   未知模型仍按 Flash 价兜底（不硬编码未核实的价格），但会把模型名记进诊断。 */
+function addToBucket(bucket, ev, unknownModels) {
+  const price = PRICES[ev.model]
+  if (!price && unknownModels) {
+    const key = ev.model || '(unknown)'
+    unknownModels[key] = (unknownModels[key] || 0) + 1
+  }
+  const rate = price || DEFAULT_PRICE
   const priceIndex = isPeakAt(ev.time) ? 1 : 0
   const miss = ev.input + ev.write
   bucket.hit += ev.hit
   bucket.miss += miss
   bucket.out += ev.output
-  bucket.calls += 1
-  bucket.cost += (ev.hit * price.hit[priceIndex] + miss * price.miss[priceIndex] + ev.output * price.out[priceIndex]) / 1e6
+  if (!ev.replaces) bucket.calls += 1
+  bucket.cost += (ev.hit * rate.hit[priceIndex] + miss * rate.miss[priceIndex] + ev.output * rate.out[priceIndex]) / 1e6
 }
 
 /* 最近一次扫描的统计，只给 /usage?diag=1 排查用 */
-let usageLastRun = { at: 0, files: 0, recent: 0, ms: 0 }
+let usageLastRun = {
+  at: 0, files: 0, recent: 0, ms: 0,
+  seededSessions: 0, skippedInherited: 0, compactionCalls: 0, attemptCalls: 0, unknownModels: {},
+}
 
 /* 导出：单元 / 验收脚本可以直接调用（与 createMoodTracker 同理）。 */
 export function collectUsage() {
@@ -950,6 +1108,11 @@ export function collectUsage() {
   let total = 0
   let recent = 0
   let latest = null
+  let seededSessions = 0
+  let skippedInherited = 0
+  let compactionCalls = 0
+  let attemptCalls = 0
+  const unknownModels = {}
   for (const file of sessionFiles()) {
     total += 1
     let st
@@ -962,17 +1125,32 @@ export function collectUsage() {
     if (st.mtimeMs < todayStart - 2 * 86400000) continue
     recent += 1
     const events = readUsageEvents(file, st, todayStart)
-    if (latest === null || st.mtimeMs > latest.mtimeMs) latest = { file, mtimeMs: st.mtimeMs, events }
+    const state = usageCache.get(file)?.state
+    if (state?.seeded) seededSessions += 1
+    if (state?.skipped) skippedInherited += state.skipped
+    /* 当前轮次只看主会话：spawn 子会话 / 侧边对话正在跑时 mtime 往往比主会话新。
+       spawn 子会话的用量照常计入 today（只在这里排除，不影响 billing）。 */
+    const child = state?.seeded || state?.origin === 'subagent' || state?.origin === 'side'
+    if (!child && (latest === null || st.mtimeMs > latest.mtimeMs)) latest = { file, mtimeMs: st.mtimeMs, events }
     for (const ev of events) {
       if (ev.time < todayStart) continue
-      addToBucket(today, ev)
+      if (ev.kind === 'compaction/summary') compactionCalls += 1
+      else if (ev.kind === 'assistant/attempt' && !ev.replaces) attemptCalls += 1
+      addToBucket(today, ev, unknownModels)
     }
   }
 
   let turn = null
   if (latest && latest.events.length > 0) {
-    const last = latest.events[latest.events.length - 1]
-    if (typeof last.turn === 'number') {
+    /* 摘要事件没有 turn 序号：从后往前找最后一条带 turn 的样本 */
+    let last = null
+    for (let i = latest.events.length - 1; i >= 0; i--) {
+      if (typeof latest.events[i].turn === 'number') {
+        last = latest.events[i]
+        break
+      }
+    }
+    if (last) {
       turn = emptyBucket({ turn: last.turn })
       for (const ev of latest.events) {
         if (ev.turn === last.turn) addToBucket(turn, ev)
@@ -980,11 +1158,15 @@ export function collectUsage() {
     }
   }
 
-  usageLastRun = { at: Date.now(), files: total, recent, ms: Date.now() - started }
+  usageLastRun = {
+    at: Date.now(), files: total, recent, ms: Date.now() - started,
+    seededSessions, skippedInherited, compactionCalls, attemptCalls, unknownModels,
+  }
   return { ok: true, now: now.getTime(), peak, today, turn }
 }
 
-function usageDiagnostics() {
+/* 导出同 readUsageEvents / collectUsage：验收脚本与测试可直接读诊断。 */
+export function usageDiagnostics() {
   return {
     root: SESSIONS_ROOT,
     zstd: typeof zlib.zstdDecompressSync === 'function',
@@ -993,6 +1175,14 @@ function usageDiagnostics() {
     recent: usageLastRun.recent,
     ms: usageLastRun.ms,
     at: usageLastRun.at,
+    seededSessions: usageLastRun.seededSessions,
+    skippedInherited: usageLastRun.skippedInherited,
+    compactionCalls: usageLastRun.compactionCalls,
+    attemptCalls: usageLastRun.attemptCalls,
+    unknownModels: usageLastRun.unknownModels,
+    /* 节假日表覆盖诊断（只增字段，不改上面字段语义）：表里有哪些年份、是否已覆盖当前北京年份。 */
+    holidayYears: [...HOLIDAY_YEARS],
+    holidayTableCoversCurrentYear: HOLIDAY_YEARS.includes(beijingStamp(Date.now()).date.slice(0, 4)),
   }
 }
 

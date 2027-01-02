@@ -8,7 +8,7 @@
 
 [English](README.en.md) · [变更记录](docs/CHANGELOG.md) · [技术说明](docs/TECHNICAL.md) · [性能报告](docs/PERFORMANCE.md)
 
-![version](https://img.shields.io/badge/version-2.3.0-D8FA00?style=flat-square&labelColor=101110)
+![version](https://img.shields.io/badge/version-2.3.1-D8FA00?style=flat-square&labelColor=101110)
 [![npm](https://img.shields.io/npm/v/@sky_wing_dn%2Fdsh-fairy-zzz?style=flat-square&labelColor=101110&color=D8FA00)](https://www.npmjs.com/package/@sky_wing_dn/dsh-fairy-zzz)
 [![license](https://img.shields.io/badge/license-MITNC--1.0-red?style=flat-square&labelColor=101110)](https://github.com/SkyWingDN/dsh-fairy-zzz/blob/main/LICENSE)
 ![platform](https://img.shields.io/badge/platform-Windows-101110?style=flat-square)
@@ -96,8 +96,10 @@ v2.2.6 的两项社区改动来自 [@mengmengjiang1999](https://github.com/mengm
 
 **电费读数**
 
-- 侧栏左下角常驻三行读数：电费余额、今日电费、当前倍率倒计时；底部一行写明计费时段（工作日 09–12、14–18 十倍，其余五倍）。
+- 侧栏左下角常驻三行读数：电费余额、今日电费、当前倍率倒计时；底部一行写明计费时段（工作日（法定节假日除外）09–12、14–18 十倍，其余五倍；周末与法定节假日全天空闲）。
 - 数据由宿主 `GET /fairy-zzz/usage` 增量解析会话日志得到：20s 轮询，倍率切换前 2.5s 补拉一次，倒计时本地每秒走字。
+- v2.3.1 起计费口径按 DSH 0.4 的事件语义补全：`assistant/message`（缺 `data.usage` 时回退流内 usage）、`assistant/attempt` 流内用量，以及上下文压缩时独立付费的 `compaction/summary` 摘要调用都计入今日电费；seeded fork 会话只算子会话自有事件，不再重复计入继承前缀；spawn 子会话照常计费（它们是独立账单）。
+- 峰谷按北京时间判定：周一至周五 09:00–12:00、14:00–18:00 为高峰（十倍），其余时段（含周末、中国法定节假日全天）为空闲（五倍，高峰价的一半）。法定节假日表当前覆盖 2026–2027 年：2027 年按国务院办公厅《关于 2027 年部分节假日安排的通知》（国办发明电〔2026〕10 号，[gov.cn](https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm)）补齐元旦 1/1–1/3、春节 2/5–2/13、清明 4/3–4/5、劳动节 5/1–5/5、端午 6/9、中秋 9/15、国庆 10/1–10/7 的放假日期（调休上班的周末仍为空闲）；表里缺哪年就退回「纯工作日」规则，`/fairy-zzz/usage?diag=1` 的 `diag.holidayYears` 与 `diag.holidayTableCoversCurrentYear` 可直接核对覆盖情况。
 
 
 **语音（可选）**
@@ -114,7 +116,7 @@ v2.2.6 的两项社区改动来自 [@mengmengjiang1999](https://github.com/mengm
 
 | 系统 | 状态 | 说明 |
 | --- | --- | --- |
-| **Windows + DSH Desktop** | **适用；主要且已实测的平台** | 这是本项目唯一声明支持的桌面环境。v2.3.0 已在 Windows 的 DSH Desktop 0.4.0-rc.1 上验证（隔离实例与 desktop profile；v2.2.9 适配 0.3.0-rc.5）；一键安装脚本、开机动画、眼徽、电费坞与本地语音也都以 Windows 为目标。 |
+| **Windows + DSH Desktop** | **适用；主要且已实测的平台** | 这是本项目唯一声明支持的桌面环境。v2.3.1 的电费统计修复已在 Windows 的 DSH Desktop 0.4.0-rc.2 真实会话日志上对账验证（v2.3.0 已在 0.4.0-rc.1 的隔离实例与 desktop profile 上验证；v2.2.9 适配 0.3.0-rc.5）；一键安装脚本、开机动画、眼徽、电费坞与本地语音也都以 Windows 为目标。 |
 | **Linux / macOS（含 WSL）** | **不保证，仅理论可用；未实测** | 浏览器侧皮肤、问候与电费读数只用标准 Web 技术和 Node 内置模块，理论上可通过 `dsh web` 运行大部分界面；但没有真机验证，也没有跨平台安装脚本（`install-windows.ps1` 仅适用于 Windows）。**可选本地 GPT-SoVITS 朗读目前仅按 Windows 目录写死**（只找 `python\python.exe` / `py311\python.exe`），所以在 Linux / macOS 上朗读不可用，需自行改代码；预录问候仍可播放。 |
 
 > 一句话：**Windows 是适用系统；其它系统只是理论上能跑 Web 版，不在支持范围内。** 如果要在 Linux / macOS 上试用，建议只在独立的 `dsh web` profile 里测试，并自行承担兼容性风险。
@@ -315,7 +317,7 @@ GitHub Release 附 `npm pack` 生成的 tarball；从 npm 装的用户下次打�
 
 ## 变更记录
 
-主要节点：v1.1–v1.6 性能与眼徽重写；v1.7 绳网终端皮肤、电费读数、开机颜色校正；v2.0 一键自更新；v2.0.3 电费坞贴底、不再压住会话列表；v2.0.4 内置 Anton 标题字体、朗读文本预处理；v2.1.0 眼徽只在工作区显示、设置页分「语音 / 外观」标签页、侧栏字标与更新胶囊重新对齐、修复滚动条被渐隐层压暗；v2.1.1 语音设置卡收拢、键盘焦点框补全；v2.2.0 本地语音引擎随 DSH 退出自动回收，不再残留 python 进程；v2.2.1 电费坞改为不透明实底，修加载态与滚动时与工作区列表叠字；v2.2.2 修复 Windows 浅色系统下对话正文与设置页文字看不清的问题；v2.2.3 更新浮层列出本次更新、朗读按视觉段落分块；v2.2.4 分屏窄窗下侧栏收起时自动隐藏字标、更新胶囊与电费坞，不再压住会话标题栏和输入框；v2.2.5 开场动画改为开关、每天首次播放一次并支持 SKIP，关闭再开启会重置当天记录；v2.2.6 外观页恢复「重播开场动画」按钮（先收起设置再重播），并兼容宿主设置账户页 CSS 哈希变化、修复充值按钮对比度（社区贡献）；v2.2.7 电费坞改为侧栏页脚流内布局（不再压住列表与 DSH 通知），修复 Win+左/右吸附后眼徽蓝底丢失与双击右键复位失效（DSH 0.3.x 适配）；v2.2.8 仅更新 README 截图与文档（新对话主界面、居中问好、眼徽状态、设置页面），无功能改动；v2.2.9 确认 DSH 0.3.0-rc.5 兼容、声明 `engines.dsh`，并更新 Windows 适用系统说明与 MITNC-1.0 分层许可（运行时逻辑不变）；v2.3.0 适配 DSH 0.4.0-rc.1（`engines.dsh` 升至 `^0.4.0-rc.1`，client `inject` 关联服务键迁移为 `remote:account` / `remote:pluginManager`，locale 基准键改为 `zh` / `en`，账户客户端版本号改读 `__DSH_BOOT__.release.version`）。逐版本的用户可见改动见 [docs/CHANGELOG.md](docs/CHANGELOG.md)；实现细节与设计取舍在 [docs/TECHNICAL.md](docs/TECHNICAL.md)。
+主要节点：v1.1–v1.6 性能与眼徽重写；v1.7 绳网终端皮肤、电费读数、开机颜色校正；v2.0 一键自更新；v2.0.3 电费坞贴底、不再压住会话列表；v2.0.4 内置 Anton 标题字体、朗读文本预处理；v2.1.0 眼徽只在工作区显示、设置页分「语音 / 外观」标签页、侧栏字标与更新胶囊重新对齐、修复滚动条被渐隐层压暗；v2.1.1 语音设置卡收拢、键盘焦点框补全；v2.2.0 本地语音引擎随 DSH 退出自动回收，不再残留 python 进程；v2.2.1 电费坞改为不透明实底，修加载态与滚动时与工作区列表叠字；v2.2.2 修复 Windows 浅色系统下对话正文与设置页文字看不清的问题；v2.2.3 更新浮层列出本次更新、朗读按视觉段落分块；v2.2.4 分屏窄窗下侧栏收起时自动隐藏字标、更新胶囊与电费坞，不再压住会话标题栏和输入框；v2.2.5 开场动画改为开关、每天首次播放一次并支持 SKIP，关闭再开启会重置当天记录；v2.2.6 外观页恢复「重播开场动画」按钮（先收起设置再重播），并兼容宿主设置账户页 CSS 哈希变化、修复充值按钮对比度（社区贡献）；v2.2.7 电费坞改为侧栏页脚流内布局（不再压住列表与 DSH 通知），修复 Win+左/右吸附后眼徽蓝底丢失与双击右键复位失效（DSH 0.3.x 适配）；v2.2.8 仅更新 README 截图与文档（新对话主界面、居中问好、眼徽状态、设置页面），无功能改动；v2.2.9 确认 DSH 0.3.0-rc.5 兼容、声明 `engines.dsh`，并更新 Windows 适用系统说明与 MITNC-1.0 分层许可（运行时逻辑不变）；v2.3.0 适配 DSH 0.4.0-rc.1（`engines.dsh` 升至 `^0.4.0-rc.1`，client `inject` 关联服务键迁移为 `remote:account` / `remote:pluginManager`，locale 基准键改为 `zh` / `en`，账户客户端版本号改读 `__DSH_BOOT__.release.version`）；v2.3.1 修复电费统计：补算上下文压缩的 `compaction/summary` 独立摘要调用、`assistant/attempt` 流内用量与 `assistant/message` 的流内回退，seeded fork 不再重复计入继承前缀，`/usage` 的 `turn` 改取主会话。逐版本的用户可见改动见 [docs/CHANGELOG.md](docs/CHANGELOG.md)；实现细节与设计取舍在 [docs/TECHNICAL.md](docs/TECHNICAL.md)。
 
 ## 许可
 

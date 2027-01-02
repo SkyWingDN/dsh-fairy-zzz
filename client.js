@@ -717,6 +717,11 @@ window.__ModuleLoader__.load({
        新版本优先从 npm 清单的 updateNotes 字段读；已发布但没带字段的旧版本用这里的兜底，
        这样本机从 2.2.4 升 2.2.5 也能看到这一版改了什么。 */
     const UPDATE_NOTES_FALLBACK = {
+      '2.3.1': [
+        '修复电费统计：上下文压缩的独立摘要调用（compaction/summary）、assistant/attempt 流内用量与 assistant/message 的流内回退现在都计入今日电费；seeded fork 会话不再重复计算继承来的父会话用量。',
+        '「本轮电费」（usage.turn）只看主会话，不再被子智能体会话抢先；未知模型仍按 Flash 价兜底，并在 /fairy-zzz/usage?diag=1 的 unknownModels 里标出。',
+        '补齐 2027 年法定节假日：元旦、春节、清明、劳动节、端午、中秋、国庆放假日期全天按五倍（空闲）计费，调休上班的周末仍为空闲；修复长假期间换档倒计时误报。电费坞规则行补上「法定节假日除外」。',
+      ],
       '2.3.0': [
         '适配 DSH 0.4.0-rc.1：engines.dsh 升至 ^0.4.0-rc.1；inject 关联服务键迁移为 remote:account / remote:pluginManager（属性访问仍为点号）；locale 基准键改为 zh / en；账户客户端版本号改读 __DSH_BOOT__.release.version。',
         '兼容性说明：本版起不再声明支持 0.3.x，旧宿主请留在 v2.2.9。',
@@ -4033,7 +4038,7 @@ html[data-fz3-theme="light"] [class*="_shortcut_"] [class*="_key"]{color:rgba(16
               : h('span', { className: 'fz3-bill-v' }, rateValue),
           ),
         ),
-        h('div', { className: 'fz3-bill-note' }, '工作日 09–12、14–18 十倍电费，其余时段五倍'),
+        h('div', { className: 'fz3-bill-note' }, '工作日（法定节假日除外）09–12、14–18 十倍电费，其余时段五倍'),
       )
       /* v2.2.7：seat 就绪后 portal 到侧栏页脚；否则退回上面的 fixed 叠层。 */
       return seat && createPortal ? createPortal(bill, seat) : bill

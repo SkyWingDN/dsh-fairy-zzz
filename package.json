@@ -1,9 +1,10 @@
 {
   "name": "@sky_wing_dn/dsh-fairy-zzz",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "updateNotes": [
-    "适配 DSH 0.4.0-rc.1：engines.dsh 升至 ^0.4.0-rc.1；client 插件 inject 的 remote.account / remote.pluginManager 迁移为 remote:account / remote:pluginManager（属性访问仍为点号）；locale 词典改用 zh / en 基准键；账户接口的客户端版本号改读 __DSH_BOOT__.release.version。",
-    "兼容性说明：本版起不再声明支持 0.3.x（engines.dsh 下界为 0.4.0-rc.1），旧宿主请留在 v2.2.9。"
+    "修复电费统计（/fairy-zzz/usage）：补上上下文压缩时 compaction/summary 独立摘要调用的用量与费用；seeded fork 会话不再重复计入继承前缀；assistant/attempt 流内 usage 与 assistant/message 的流内回退按官方 tokenUsage 投影的替换/关闭槽语义计入；/usage 的 turn 只取主会话，不再被子智能体会话抢占。",
+    "未知模型仍按 Flash 价兜底，但会在 /fairy-zzz/usage?diag=1 的 unknownModels 里点名；摘要、子会话与 attempt 的调用次数也会出现在 diag。新增 node --test 回归测试（tests/usage.test.mjs）。",
+    "补齐 2027 年法定节假日（国办发明电〔2026〕10号）：元旦、春节、清明、劳动节、端午、中秋、国庆放假日期全天按五倍（空闲）计费，调休上班的周末仍为空闲；修复长假期间换档倒计时误报；/fairy-zzz/usage?diag=1 新增 holidayYears 与 holidayTableCoversCurrentYear，电费坞规则行注明「法定节假日除外」；新增 tests/holiday.test.mjs。"
   ],
   "description": "Unofficial Zenless Zone Zero \"Fairy\" H.D.D skin for the DSH Web UI: boot animation, animated eye badge, hour-based greeting, Wire-Net Terminal host skin, always-on fee readout, and optional local GPT-SoVITS voice. Starts from AssassinVIX/fairy-zzz-plugin (MIT); eye artwork from Chengzhibense/Fairy-DSH (Apache-2.0); changelog in docs/CHANGELOG.md.",
   "type": "module",
@@ -61,6 +62,9 @@
     "./icon": "./assets/icon-180.png"
   },
   "icon": "assets/icon-180.png",
+  "scripts": {
+    "test": "node --test"
+  },
   "files": [
     "index.js",
     "client.js",
